@@ -32,6 +32,7 @@ export type Subscription = Tables<'subscriptions'>;
 export type SubscriptionItem = Tables<'subscription_items'>;
 export type Installment = Tables<'installments'>;
 export type InstallmentFeeWaiver = Tables<'installment_fee_waivers'>;
+export type InstallmentRescheduleLog = Tables<'installment_reschedule_logs'>;
 export type Payment = Tables<'payments'>;
 export type PaymentAllocation = Tables<'payment_allocations'>;
 export type RewardPayout = Tables<'reward_payouts'>;
@@ -166,6 +167,17 @@ export interface InvitationPreviewResult {
   tenant_name?: string;
   role?: UserRole;
   role_name?: string;
+}
+
+export type RescheduleMode = 'single' | 'set_day_of_month' | 'shift_from_date';
+
+export interface RescheduleInstallmentsResult {
+  subscription_id: string;
+  contract_number: string;
+  mode: RescheduleMode;
+  updated_count: number;
+  skipped_paid_count: number;
+  reason: string;
 }
 
 export interface SessionProfile {

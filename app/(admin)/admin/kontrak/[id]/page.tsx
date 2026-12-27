@@ -3,12 +3,13 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, Ban, CheckCircle2, HandHeart, Info, Truck } from 'lucide-react';
+import { ArrowLeft, Ban, CalendarClock, CheckCircle2, HandHeart, Info, Truck } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import {
   fetchFeeWaiversBySubscription,
   fetchInstallmentAgingBySubscription,
   fetchPayments,
+  fetchRescheduleLogsBySubscription,
   fetchSubscriptionItemsAdmin,
   fetchSubscriptionOverviewById,
 } from '@/lib/queries';
@@ -18,6 +19,7 @@ import { FULFILLMENT_STATUS_LABELS, PAYMENT_METHOD_LABELS } from '@/lib/constant
 import type {
   FulfillmentStatus,
   InstallmentFeeWaiver,
+  InstallmentRescheduleLog,
   Payment,
   SubscriptionItem,
   VInstallmentAging,
@@ -51,6 +53,7 @@ import {
   SubscriptionStatusBadge,
 } from '@/components/AgingBadge';
 import { MoneyInput } from '@/components/MoneyInput';
+import { RescheduleInstallmentsModal } from '@/components/RescheduleInstallmentsModal';
 import { RupiahCell } from '@/components/RupiahCell';
 import { UsageGuideBanner, UsageGuideToggleButton } from '@/components/UsageGuide';
 import { useSupabaseRealtime } from '@/lib/useRealtime';
@@ -75,6 +78,7 @@ export default function AdminKontrakDetailPage() {
   const [items, setItems] = React.useState<SubscriptionItem[]>([]);
   const [installments, setInstallments] = React.useState<VInstallmentAging[]>([]);
   const [waivers, setWaivers] = React.useState<InstallmentFeeWaiver[]>([]);
+  const [rescheduleLogs, setRescheduleLogs] = React.useState<InstallmentRescheduleLog[]>([]);
   const [payments, setPayments] = React.useState<Payment[]>([]);
 
   // Fulfillment update (kolom non-finansial)
@@ -86,6 +90,10 @@ export default function AdminKontrakDetailPage() {
   const [waiveAmount, setWaiveAmount] = React.useState(0);
   const [waiveReason, setWaiveReason] = React.useState('');
   const [actionLoading, setActionLoading] = React.useState(false);
+
+  // Modal atur / ubah jadwal cicilan (audit-safe)
+  const [rescheduleOpen, setRescheduleOpen] = React.useState(false);
+  const [rescheduleInstId, setRescheduleInstId] = React.useState<string | null>(null);
 
   // Modal batalkan kontrak
   const [cancelOpen, setCancelOpen] = React.useState(false);
@@ -100,11 +108,12 @@ export default function AdminKontrakDetailPage() {
     }
     try {
       const supabase = createClient();
-      const [subData, itemList, instList, waiverList, payList] = await Promise.all([
+      const [subData, itemList, instList, waiverList, rescheduleList, payList] = await Promise.all([
         fetchSubscriptionOverviewById(supabase, subscriptionId),
         fetchSubscriptionItemsAdmin(supabase, subscriptionId),
         fetchInstallmentAgingBySubscription(supabase, subscriptionId),
         fetchFeeWaiversBySubscription(supabase, subscriptionId),
+        fetchRescheduleLogsBySubscription(supabase, subscriptionId),
         fetchPayments(supabase, { subscriptionId }),
       ]);
       setSub(subData);
@@ -112,6 +121,7 @@ export default function AdminKontrakDetailPage() {
       setItems(itemList);
       setInstallments(instList);
       setWaivers(waiverList);
+      setRescheduleLogs(rescheduleList);
       setPayments(payList);
     } catch (err) {
       if (!silent) setError(err instanceof Error ? err.message : 'Gagal memuat detail kontrak.');
@@ -125,7 +135,7 @@ export default function AdminKontrakDetailPage() {
   }, [load]);
 
   useSupabaseRealtime(
-    ['subscriptions', 'installments', 'installment_fee_waivers', 'payments'],
+    ['subscriptions', 'installments', 'installment_fee_waivers', 'installment_reschedule_logs', 'payments'],
     () => {
       void load(true);
     }
@@ -395,7 +405,23 @@ export default function AdminKontrakDetailPage() {
       <Card>
         <CardHeader
           title="Kartu Cicilan & Aging (WIB)"
-          subtitle="Sumber: v_installment_aging — keringanan denda tercatat auditable via rpc_waive_installment_late_fee"
+          subtitle="Sumber: v_installment_aging — ubah jadwal & keringanan denda tercatat auditable via RPC resmi"
+          action={
+            sub.subscription_status === 'active' &&
+            installments.some((i) => i.installment_status !== 'paid' && !i.is_down_payment) ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setRescheduleInstId(null);
+                  setRescheduleOpen(true);
+                }}
+                className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-indigo-600 px-3 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 transition-colors cursor-pointer"
+              >
+                <CalendarClock className="h-3.5 w-3.5" />
+                Atur / Ubah Jadwal
+              </button>
+            ) : undefined
+          }
         />
         <CardBody className="p-0">
           <Table>
@@ -446,22 +472,40 @@ export default function AdminKontrakDetailPage() {
                     </div>
                   </Td>
                   <Td align="right">
-                    {(inst.net_late_fee_due ?? 0) > 0 && sub.subscription_status === 'active' ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          setWaiveTarget(inst);
-                          setWaiveAmount(inst.net_late_fee_due ?? 0);
-                          setWaiveReason('');
-                        }}
-                      >
-                        <HandHeart className="h-3.5 w-3.5" />
-                        Bebaskan
-                      </Button>
-                    ) : (
-                      <span className="text-xs text-slate-400">—</span>
-                    )}
+                    <div className="inline-flex items-center justify-end gap-1.5">
+                      {inst.installment_status !== 'paid' &&
+                        !inst.is_down_payment &&
+                        inst.installment_id &&
+                        sub.subscription_status === 'active' && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setRescheduleInstId(inst.installment_id ?? null);
+                              setRescheduleOpen(true);
+                            }}
+                          >
+                            <CalendarClock className="h-3.5 w-3.5 text-indigo-600" />
+                            Ubah Tgl
+                          </Button>
+                        )}
+                      {(inst.net_late_fee_due ?? 0) > 0 && sub.subscription_status === 'active' ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setWaiveTarget(inst);
+                            setWaiveAmount(inst.net_late_fee_due ?? 0);
+                            setWaiveReason('');
+                          }}
+                        >
+                          <HandHeart className="h-3.5 w-3.5" />
+                          Bebaskan
+                        </Button>
+                      ) : inst.installment_status === 'paid' || sub.subscription_status !== 'active' ? (
+                        <span className="text-xs text-slate-400">—</span>
+                      ) : null}
+                    </div>
                   </Td>
                 </Tr>
               ))}
@@ -597,6 +641,67 @@ export default function AdminKontrakDetailPage() {
           </CardBody>
         </Card>
       </div>
+
+      {/* Audit Log Perubahan Jadwal Cicilan */}
+      <Card>
+        <CardHeader
+          title="Audit Log Perubahan Jadwal Cicilan"
+          subtitle="Sumber: installment_reschedule_logs (immutable — cicilan Lunas terkunci permanen)"
+        />
+        <CardBody className="p-0">
+          {rescheduleLogs.length === 0 ? (
+            <div className="p-5 text-center text-xs text-slate-500">
+              Belum ada perubahan jadwal jatuh tempo pada kontrak ini.
+            </div>
+          ) : (
+            <Table>
+              <Thead>
+                <Tr>
+                  <Th>Waktu (WIB)</Th>
+                  <Th>Cicilan</Th>
+                  <Th>Perubahan Tanggal</Th>
+                  <Th>Alasan Audit</Th>
+                </Tr>
+              </Thead>
+              <Tbody>
+                {rescheduleLogs.map((l) => (
+                  <Tr key={l.id}>
+                    <Td className="text-xs text-slate-500 whitespace-nowrap">
+                      {tanggalJamWIB(l.created_at)}
+                    </Td>
+                    <Td className="font-mono text-xs font-semibold text-slate-900">
+                      Bln #{String(l.installment_no).padStart(2, '0')}
+                    </Td>
+                    <Td className="text-xs whitespace-nowrap">
+                      <span className="line-through text-slate-400">{tanggalWIB(l.old_due_date)}</span>
+                      {' → '}
+                      <strong className="text-indigo-700">{tanggalWIB(l.new_due_date)}</strong>
+                    </Td>
+                    <Td className="text-xs text-slate-700">{l.reason}</Td>
+                  </Tr>
+                ))}
+              </Tbody>
+            </Table>
+          )}
+        </CardBody>
+      </Card>
+
+      {/* Modal Atur / Ubah Jadwal Cicilan (Audit-Safe) */}
+      {sub.subscription_id && (
+        <RescheduleInstallmentsModal
+          open={rescheduleOpen}
+          onClose={() => {
+            setRescheduleOpen(false);
+            setRescheduleInstId(null);
+          }}
+          subscriptionId={sub.subscription_id}
+          contractNumber={sub.contract_number ?? '-'}
+          consumerName={sub.consumer_name ?? '-'}
+          installments={installments}
+          initialInstallmentId={rescheduleInstId}
+          onSuccess={() => load(true)}
+        />
+      )}
 
       {/* Dialog Keringanan Denda */}
       <ConfirmDialog

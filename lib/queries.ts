@@ -8,6 +8,7 @@ import type {
   Consumer,
   Database,
   InstallmentFeeWaiver,
+  InstallmentRescheduleLog,
   InventoryMovement,
   Package,
   PackageDelivery,
@@ -233,6 +234,20 @@ export async function fetchFeeWaiversBySubscription(
     .eq('subscription_id', subscriptionId)
     .order('waived_at', { ascending: false });
   if (error) throw new Error(`Gagal memuat riwayat keringanan denda: ${error.message}`);
+  return data ?? [];
+}
+
+export async function fetchRescheduleLogsBySubscription(
+  supabase: SupabaseClient<Database>,
+  subscriptionId: string
+): Promise<InstallmentRescheduleLog[]> {
+  const { data, error } = await supabase
+    .from('installment_reschedule_logs')
+    .select('*')
+    .eq('subscription_id', subscriptionId)
+    .order('created_at', { ascending: false })
+    .limit(100);
+  if (error) throw new Error(`Gagal memuat audit log ubah jadwal: ${error.message}`);
   return data ?? [];
 }
 

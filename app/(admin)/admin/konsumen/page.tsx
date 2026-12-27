@@ -141,6 +141,7 @@ function AdminKonsumenContent() {
   const [formPackageId, setFormPackageId] = React.useState('');
   const [formTenor, setFormTenor] = React.useState<10 | 11 | 12>(12);
   const [formStartDate, setFormStartDate] = React.useState(todayWibIso());
+  const [formFirstDueDate, setFormFirstDueDate] = React.useState(todayWibIso());
   const [formDownPayment, setFormDownPayment] = React.useState(0);
   const [formPeriodId, setFormPeriodId] = React.useState('');
   const [formNotes, setFormNotes] = React.useState('');
@@ -405,7 +406,9 @@ function AdminKonsumenContent() {
     setFormCreateContract(true);
     setFormPackageId(tenantPkgs[0]?.id ?? '');
     setFormTenor(12);
-    setFormStartDate(todayWibIso());
+    const todayIso = todayWibIso();
+    setFormStartDate(todayIso);
+    setFormFirstDueDate(todayIso);
     setFormDownPayment(0);
     setFormPeriodId(tenantPers[0]?.id ?? '');
     setFormNotes('');
@@ -587,6 +590,7 @@ function AdminKonsumenContent() {
           p_package_id: formPackageId,
           p_tenor_months: formTenor,
           p_start_date: formStartDate,
+          p_first_due_date: formFirstDueDate || formStartDate,
           p_down_payment_amount: formDownPayment,
           p_collector_id: targetCollectorId,
           p_period_id: formPeriodId || undefined,
@@ -1637,7 +1641,7 @@ function AdminKonsumenContent() {
                   options={modalPeriods.map((p) => ({ value: p.id, label: p.name }))}
                 />
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <Select
                   label="Tenor"
                   tone="tinted"
@@ -1645,19 +1649,36 @@ function AdminKonsumenContent() {
                   onChange={(e) => setFormTenor(Number(e.target.value) as 10 | 11 | 12)}
                   options={TENOR_OPTIONS.map((t) => ({ value: String(t), label: `${t} Bulan` }))}
                 />
-                <Input
-                  label="Tanggal Mulai"
-                  tone="tinted"
-                  type="date"
-                  required
-                  value={formStartDate}
-                  onChange={(e) => setFormStartDate(e.target.value)}
-                />
                 <MoneyInput
                   label="Uang Muka / DP"
                   tone="tinted"
                   value={formDownPayment}
                   onChange={setFormDownPayment}
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Input
+                  label="Tanggal Mulai Kontrak"
+                  tone="tinted"
+                  type="date"
+                  required
+                  value={formStartDate}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setFormStartDate(next);
+                    if (!formFirstDueDate || formFirstDueDate === formStartDate) {
+                      setFormFirstDueDate(next);
+                    }
+                  }}
+                />
+                <Input
+                  label="Jatuh Tempo Cicilan Pertama"
+                  tone="tinted"
+                  type="date"
+                  required
+                  value={formFirstDueDate}
+                  onChange={(e) => setFormFirstDueDate(e.target.value)}
+                  hint={`Cicilan rutin jatuh tempo tiap tgl ${Number(formFirstDueDate.slice(8, 10)) || 1}`}
                 />
               </div>
               {selectedPkgPrice > 0 && formDownPayment < selectedPkgPrice && (

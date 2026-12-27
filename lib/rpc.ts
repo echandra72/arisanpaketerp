@@ -13,6 +13,8 @@ import type {
   ProcessPayoutResult,
   ReceivePurchaseOrderResult,
   RejectPaymentResult,
+  RescheduleInstallmentsResult,
+  RescheduleMode,
   ReversePaymentResult,
   SafeSubscriptionItem,
   VerifyPaymentResult,
@@ -513,4 +515,35 @@ export async function activateInvitationWithTokenRpc(
     throw formatDbError(error?.message, 'Gagal mengaktifkan akun undangan.');
   }
   return data as unknown as { user_id: string; email: string; full_name: string; role: string };
+}
+
+/**
+ * 22. rpc_reschedule_installments — Ubah jadwal jatuh tempo cicilan belum lunas secara auditable.
+ * Cicilan berstatus 'paid' terkunci permanen; setiap perubahan tercatat di installment_reschedule_logs.
+ */
+export async function rescheduleInstallmentsRpc(
+  supabase: SupabaseClient<Database>,
+  params: {
+    p_subscription_id: string;
+    p_mode: RescheduleMode;
+    p_reason: string;
+    p_installment_id?: string;
+    p_new_due_date?: string;
+    p_day_of_month?: number;
+    p_from_installment_no?: number;
+  }
+): Promise<RescheduleInstallmentsResult> {
+  const { data, error } = await supabase.rpc('rpc_reschedule_installments', {
+    p_subscription_id: params.p_subscription_id,
+    p_mode: params.p_mode,
+    p_reason: params.p_reason.trim(),
+    p_installment_id: params.p_installment_id,
+    p_new_due_date: params.p_new_due_date,
+    p_day_of_month: params.p_day_of_month,
+    p_from_installment_no: params.p_from_installment_no,
+  });
+  if (error || !data) {
+    throw formatDbError(error?.message, 'Gagal mengubah jadwal jatuh tempo cicilan.');
+  }
+  return data as unknown as RescheduleInstallmentsResult;
 }

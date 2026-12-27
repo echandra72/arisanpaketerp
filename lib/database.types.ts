@@ -672,6 +672,92 @@ export type Database = {
           },
         ]
       }
+      installment_reschedule_logs: {
+        Row: {
+          changed_by: string | null
+          created_at: string
+          id: string
+          installment_id: string
+          installment_no: number
+          mode: string
+          new_due_date: string
+          old_due_date: string
+          reason: string
+          subscription_id: string
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          changed_by?: string | null
+          created_at?: string
+          id?: string
+          installment_id: string
+          installment_no: number
+          mode: string
+          new_due_date: string
+          old_due_date: string
+          reason: string
+          subscription_id: string
+          tenant_id: string
+        }
+        Update: {
+          changed_by?: string | null
+          created_at?: string
+          id?: string
+          installment_id?: string
+          installment_no?: number
+          mode?: string
+          new_due_date?: string
+          old_due_date?: string
+          reason?: string
+          subscription_id?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "installment_reschedule_logs_installment_id_fkey"
+            columns: ["installment_id"]
+            isOneToOne: false
+            referencedRelation: "installments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "installment_reschedule_logs_installment_id_fkey"
+            columns: ["installment_id"]
+            isOneToOne: false
+            referencedRelation: "v_installment_aging"
+            referencedColumns: ["installment_id"]
+          },
+          {
+            foreignKeyName: "installment_reschedule_logs_subscription_id_fkey"
+            columns: ["subscription_id"]
+            isOneToOne: false
+            referencedRelation: "subscriptions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "installment_reschedule_logs_subscription_id_fkey"
+            columns: ["subscription_id"]
+            isOneToOne: false
+            referencedRelation: "v_price_impact_analysis"
+            referencedColumns: ["subscription_id"]
+          },
+          {
+            foreignKeyName: "installment_reschedule_logs_subscription_id_fkey"
+            columns: ["subscription_id"]
+            isOneToOne: false
+            referencedRelation: "v_subscription_overview"
+            referencedColumns: ["subscription_id"]
+          },
+          {
+            foreignKeyName: "installment_reschedule_logs_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       installments: {
         Row: {
           amount_due: number
@@ -2807,6 +2893,18 @@ export type Database = {
           p_notes?: string
         }
         Returns: string
+      }
+      rpc_reschedule_installments: {
+        Args: {
+          p_day_of_month?: number
+          p_from_installment_no?: number
+          p_installment_id?: string
+          p_mode: string
+          p_new_due_date?: string
+          p_reason: string
+          p_subscription_id: string
+        }
+        Returns: Json
       }
       rpc_reverse_payment: {
         Args: { p_payment_id: string; p_reason: string }

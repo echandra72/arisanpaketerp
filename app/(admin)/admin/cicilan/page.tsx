@@ -5,10 +5,12 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
+  CalendarClock,
   CheckCircle2,
   Clock,
   ExternalLink,
   MessageCircle,
+  Pencil,
   PlusCircle,
   Printer,
   Search,
@@ -50,6 +52,7 @@ import {
 } from '@/components/ui';
 import { MoneyInput } from '@/components/MoneyInput';
 import { ProofUploader } from '@/components/ProofUploader';
+import { RescheduleInstallmentsModal } from '@/components/RescheduleInstallmentsModal';
 import { TenantBadge, useAdminTenant } from '@/components/AdminShell';
 import { UsageGuideBanner, UsageGuideToggleButton } from '@/components/UsageGuide';
 import { useSupabaseRealtime } from '@/lib/useRealtime';
@@ -105,6 +108,10 @@ function AdminCicilanContent() {
   const [waiveAmount, setWaiveAmount] = React.useState(0);
   const [waiveReason, setWaiveReason] = React.useState('');
   const [waiveSaving, setWaiveSaving] = React.useState(false);
+
+  // Modal Atur / Ubah Jadwal Cicilan (Audit-Safe via rpc_reschedule_installments)
+  const [rescheduleModalOpen, setRescheduleModalOpen] = React.useState(false);
+  const [rescheduleInstId, setRescheduleInstId] = React.useState<string | null>(null);
   const [showGuide, setShowGuide] = React.useState(false);
 
   const loadMaster = React.useCallback(async (silent = false) => {
@@ -165,7 +172,7 @@ function AdminCicilanContent() {
   }, [selectedSubId, loadDetail]);
 
   useSupabaseRealtime(
-    ['subscriptions', 'installments', 'installment_fee_waivers', 'payments'],
+    ['subscriptions', 'installments', 'installment_fee_waivers', 'installment_reschedule_logs', 'payments'],
     () => {
       void loadMaster(true);
       if (selectedSubId) void loadDetail(selectedSubId, true);
@@ -823,7 +830,28 @@ function AdminCicilanContent() {
                                     ? 'DP'
                                     : String(inst.installment_no).padStart(2, '0')}
                                 </Td>
-                                <Td className="text-slate-700">{tanggalWIB(inst.due_date)}</Td>
+                                <Td className="text-slate-700">
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <span>{tanggalWIB(inst.due_date)}</span>
+                                    {!isPaid &&
+                                      !inst.is_down_payment &&
+                                      inst.installment_id &&
+                                      selectedSub.subscription_status === 'active' && (
+                                        <button
+                                          type="button"
+                                          title={`Ubah tanggal jatuh tempo Bulan ke-${inst.installment_no}`}
+                                          aria-label={`Ubah jadwal Bulan ke-${inst.installment_no}`}
+                                          onClick={() => {
+                                            setRescheduleInstId(inst.installment_id ?? null);
+                                            setRescheduleModalOpen(true);
+                                          }}
+                                          className="inline-flex h-5 w-5 items-center justify-center rounded text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 transition-colors cursor-pointer print:hidden"
+                                        >
+                                          <Pencil className="h-3 w-3" />
+                                        </button>
+                                      )}
+                                  </div>
+                                </Td>
                                 <Td align="right" className="font-mono tabular-nums">
                                   <p className="text-slate-800">{rupiah(inst.amount_due)}</p>
                                   {(inst.net_late_fee_due ?? 0) > 0 && (
@@ -910,6 +938,24 @@ function AdminCicilanContent() {
                       >
                         <PlusCircle className="h-3.5 w-3.5" />
                         Input Pembayaran Manual
+                      </button>
+                    )}
+                    {selectedSub.subscription_status === 'active' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRescheduleInstId(null);
+                          setRescheduleModalOpen(true);
+                        }}
+                        disabled={
+                          installments.filter(
+                            (i) => i.installment_status !== 'paid' && !i.is_down_payment
+                          ).length === 0
+                        }
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 active:bg-indigo-800 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
+                      >
+                        <CalendarClock className="h-3.5 w-3.5" />
+                        Atur / Ubah Jadwal
                       </button>
                     )}
                     <button
@@ -1068,6 +1114,28 @@ function AdminCicilanContent() {
           />
         </form>
       </Modal>
+
+      {/* Modal Atur / Ubah Jadwal Cicilan (Audit-Safe) */}
+      {selectedSub?.subscription_id && (
+        <RescheduleInstallmentsModal
+          open={rescheduleModalOpen}
+          onClose={() => {
+            setRescheduleModalOpen(false);
+            setRescheduleInstId(null);
+          }}
+          subscriptionId={selectedSub.subscription_id}
+          contractNumber={selectedSub.contract_number ?? '-'}
+          consumerName={selectedSub.consumer_name ?? '-'}
+          installments={installments}
+          initialInstallmentId={rescheduleInstId}
+          onSuccess={async () => {
+            await loadMaster(true);
+            if (selectedSub.subscription_id) {
+              await loadDetail(selectedSub.subscription_id);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }
