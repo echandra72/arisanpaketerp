@@ -4,7 +4,6 @@ import * as React from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft,
-  Camera,
   CheckCircle2,
   FileCheck2,
   MapPin,
@@ -30,6 +29,7 @@ import {
   useToast,
 } from '@/components/ui';
 import { KolektorNotificationBellButton } from '@/components/KolektorShell';
+import { ProofUploader } from '@/components/ProofUploader';
 import { useSupabaseRealtime } from '@/lib/useRealtime';
 
 /**
@@ -388,24 +388,12 @@ export default function KolektorPenyerahanPaketPage() {
               ]}
             />
 
-            <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-slate-700">
-                Foto Bukti Penyerahan (Kamera / Galeri)
-              </label>
-              <label className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-blue-300 bg-blue-50/50 px-3 py-3 text-xs font-semibold text-blue-700 cursor-pointer">
-                <Camera className="h-4 w-4" />
-                <span className="truncate">
-                  {photoFile ? photoFile.name : 'Ambil Foto / Pilih dari Galeri'}
-                </span>
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  capture="environment"
-                  className="hidden"
-                  onChange={(e) => setPhotoFile(e.target.files?.[0] ?? null)}
-                />
-              </label>
-            </div>
+            <ProofUploader
+              file={photoFile}
+              onChange={setPhotoFile}
+              label="Foto Bukti Penyerahan (BAST)"
+              acceptPdf={false}
+            />
 
             <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
               <span className="text-[11px] text-slate-600">
