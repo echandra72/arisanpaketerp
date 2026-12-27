@@ -86,7 +86,7 @@ const TAB_GUIDES: Record<
     note: 'Perhitungan denda berjalan otomatis di kartu cicilan & saat verifikasi setoran. Admin tetap dapat menghapus/meringankan denda per cicilan melalui menu Cicilan atau Detail Kontrak.',
   },
   reward: {
-    title: 'Petunjuk Pemakaian — Reward Kolektor 7%',
+    title: 'Petunjuk Pemakaian — Reward Kolektor',
     summary:
       'Mengatur persentase komisi default yang diterima kolektor dari setoran pokok konsumen yang terverifikasi.',
     steps: [
@@ -441,7 +441,7 @@ export default function AdminPengaturanPage() {
   const tabItems: { id: SettingsTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'umum', label: 'Umum & Periode', icon: Settings },
     { id: 'denda', label: 'Denda & Keterlambatan', icon: AlertTriangle },
-    { id: 'reward', label: 'Reward Kolektor 7%', icon: Award },
+    { id: 'reward', label: 'Reward Kolektor', icon: Award },
     { id: 'wa', label: 'WhatsApp Gateway', icon: MessageCircle },
     { id: 'rbac', label: 'Hak Akses / RBAC', icon: Shield },
   ];
@@ -630,12 +630,12 @@ export default function AdminPengaturanPage() {
                 />
               </div>
 
-              {/* Card 2: Konfigurasi Reward Kolektor (7%) */}
+              {/* Card 2: Konfigurasi Reward Kolektor */}
               <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-xs space-y-4">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <h2 className="text-base font-bold text-slate-900">
-                      Konfigurasi Reward Kolektor ({rewardRatePct}%)
+                      Konfigurasi Reward Kolektor
                     </h2>
                     <p className="text-xs text-slate-500">
                       Hitung reward otomatis secara kumulatif saat verifikasi setoran via RPC
