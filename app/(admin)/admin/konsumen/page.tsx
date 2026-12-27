@@ -514,7 +514,29 @@ function AdminKonsumenContent() {
           .eq('id', editingConsumer.id);
         if (updErr) throw new Error(updErr.message);
 
-        toast.success('Profil konsumen diperbarui', formFullName.trim());
+        // Sinkronkan juga collector_id pada kontrak aktif/berjalan milik konsumen ini agar
+        // kolom Kolektor di datatable Data Konsumen & Kontrak Paket serta akses Mobile Kolektor langsung ikut berubah.
+        const { error: subUpdErr } = await supabase
+          .from('subscriptions')
+          .update({ collector_id: formCollectorId })
+          .eq('consumer_id', editingConsumer.id)
+          .neq('status', 'cancelled');
+        if (subUpdErr) throw new Error(subUpdErr.message);
+
+        // Sinkronkan juga kolektor pada jadwal penyerahan paket yang belum berstatus diserahkan
+        await supabase
+          .from('package_deliveries')
+          .update({ collector_id: formCollectorId })
+          .eq('consumer_id', editingConsumer.id)
+          .neq('status', 'delivered');
+
+        const collectorChanged = formCollectorId !== editingConsumer.collector_id;
+        toast.success(
+          collectorChanged
+            ? 'Profil konsumen & kolektor kontrak diperbarui'
+            : 'Profil konsumen diperbarui',
+          formFullName.trim()
+        );
         setCreateModalOpen(false);
         setEditingConsumer(null);
         await load();
