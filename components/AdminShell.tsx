@@ -562,18 +562,18 @@ export function AdminShell({
     .join('');
 
   const renderSidebarContent = (isCompact: boolean, onItemClick?: () => void) => (
-    <div className="flex h-full flex-col bg-gradient-to-b from-[#ECFDF5] via-[#F0FDF9] to-[#E6F9F0]">
+    <div className="flex h-full flex-col bg-gradient-to-b from-[#065F46] via-[#047857] to-[#0F766E] text-white">
       {/* Brand Header */}
-      <div className={`flex items-center gap-3 border-b border-emerald-200/70 h-16 ${isCompact ? 'justify-center px-2' : 'px-5'}`}>
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-600 to-teal-600 text-white shadow-sm shadow-emerald-600/25">
+      <div className={`flex items-center gap-3 border-b border-white/15 h-16 ${isCompact ? 'justify-center px-2' : 'px-5'}`}>
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white ring-1 ring-white/25 shadow-sm">
           <Gift className="h-5 w-5" />
         </div>
         {!isCompact && (
           <div className="min-w-0">
-            <p className="truncate text-[15px] font-bold tracking-tight text-emerald-950">
+            <p className="truncate text-[15px] font-bold tracking-tight text-white">
               Arisan Paket ERP
             </p>
-            <p className="truncate text-[11px] font-medium text-emerald-700/80">
+            <p className="truncate text-[11px] font-medium text-emerald-100/80">
               {session.tenantName ?? 'Multi-Tenant SaaS'}
             </p>
           </div>
@@ -609,20 +609,20 @@ export function AdminShell({
                   }}
                   className={`group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[13.5px] transition-all cursor-pointer ${
                     active
-                      ? 'bg-emerald-600/15 text-emerald-900 font-semibold ring-1 ring-emerald-500/20'
+                      ? 'bg-white/20 text-white font-semibold ring-1 ring-white/25'
                       : isOpen
-                        ? 'bg-emerald-100/70 text-emerald-950 font-semibold'
-                        : 'text-slate-700 font-medium hover:bg-emerald-100/60 hover:text-emerald-950'
+                        ? 'bg-white/12 text-white font-semibold'
+                        : 'text-emerald-50/90 font-medium hover:bg-white/10 hover:text-white'
                   } ${isCompact ? 'justify-center px-2' : ''}`}
                 >
                   {active && (
-                    <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-emerald-600" />
+                    <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-emerald-200" />
                   )}
                   <Icon
                     className={`h-[18px] w-[18px] shrink-0 transition-colors ${
                       active || isOpen
-                        ? 'text-emerald-700'
-                        : 'text-emerald-700/65 group-hover:text-emerald-800'
+                        ? 'text-white'
+                        : 'text-emerald-200/85 group-hover:text-white'
                     }`}
                   />
                   {!isCompact && (
@@ -631,8 +631,8 @@ export function AdminShell({
                       <ChevronDown
                         className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ease-out ${
                           isOpen
-                            ? 'rotate-180 text-emerald-700'
-                            : 'rotate-0 text-emerald-700/60'
+                            ? 'rotate-180 text-white'
+                            : 'rotate-0 text-emerald-200/80'
                         }`}
                       />
                     </>
@@ -651,7 +651,7 @@ export function AdminShell({
                     }`}
                   >
                     <div className="overflow-hidden">
-                      <div className="ml-4 mt-0.5 border-l-2 border-emerald-200/90 pl-2.5 py-0.5 space-y-0.5">
+                      <div className="ml-4 mt-0.5 border-l-2 border-white/20 pl-2.5 py-0.5 space-y-0.5">
                         {item.children.map((child) => {
                           const ChildIcon = child.icon;
                           const childActive =
@@ -664,15 +664,15 @@ export function AdminShell({
                               onClick={onItemClick}
                               className={`group flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[12.5px] transition-all ${
                                 childActive
-                                  ? 'bg-emerald-600 text-white font-semibold shadow-2xs'
-                                  : 'text-slate-700 font-medium hover:bg-emerald-100/70 hover:text-emerald-950'
+                                  ? 'bg-white text-emerald-900 font-semibold shadow-sm shadow-emerald-950/20'
+                                  : 'text-emerald-50/85 font-medium hover:bg-white/10 hover:text-white'
                               }`}
                             >
                               <ChildIcon
                                 className={`h-4 w-4 shrink-0 ${
                                   childActive
-                                    ? 'text-white'
-                                    : 'text-emerald-700/65 group-hover:text-emerald-800'
+                                    ? 'text-emerald-700'
+                                    : 'text-emerald-200/80 group-hover:text-white'
                                 }`}
                               />
                               <span className="truncate">{child.label}</span>
@@ -695,31 +695,27 @@ export function AdminShell({
               title={isCompact ? item.label : undefined}
               className={`group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13.5px] transition-all ${
                 active
-                  ? 'bg-emerald-600 text-white font-semibold shadow-xs shadow-emerald-600/20'
-                  : 'text-slate-700 font-medium hover:bg-emerald-100/70 hover:text-emerald-950'
+                  ? 'bg-white text-emerald-900 font-semibold shadow-sm shadow-emerald-950/20'
+                  : 'text-emerald-50/90 font-medium hover:bg-white/10 hover:text-white'
               } ${isCompact ? 'justify-center px-2' : ''}`}
             >
               <Icon
                 className={`h-[18px] w-[18px] shrink-0 ${
-                  active ? 'text-white' : 'text-emerald-700/65 group-hover:text-emerald-800'
+                  active ? 'text-emerald-700' : 'text-emerald-200/85 group-hover:text-white'
                 }`}
               />
               {!isCompact && <span className="truncate">{item.label}</span>}
               {!isCompact && item.href === '/admin/verifikasi-setoran' && livePendingCount > 0 && (
                 <span
                   className={`ml-auto rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                    active ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'
+                    active ? 'bg-amber-100 text-amber-900' : 'bg-amber-400 text-amber-950'
                   }`}
                 >
                   {livePendingCount}
                 </span>
               )}
               {!isCompact && item.href === '/admin/pesan' && liveUnreadMessages > 0 && (
-                <span
-                  className={`ml-auto rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                    active ? 'bg-white text-emerald-700' : 'bg-rose-500 text-white'
-                  }`}
-                >
+                <span className="ml-auto rounded-full bg-rose-500 px-2 py-0.5 text-[11px] font-bold text-white shadow-2xs">
                   {liveUnreadMessages > 99 ? '99+' : liveUnreadMessages}
                 </span>
               )}
@@ -735,7 +731,7 @@ export function AdminShell({
       <div className="min-h-screen flex bg-[#F6F8FC]">
       {/* Desktop Sidebar */}
       <aside
-        className={`hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:flex-col border-r border-emerald-200/80 bg-[#ECFDF5] transition-all duration-200 ${
+        className={`hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:flex-col border-r border-emerald-950/25 bg-[#065F46] transition-all duration-200 ${
           collapsed ? 'lg:w-[74px]' : 'lg:w-60'
         }`}
       >
@@ -745,18 +741,18 @@ export function AdminShell({
       {/* Mobile Drawer */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-50 lg:hidden flex bg-slate-900/40 backdrop-blur-[1px]"
+          className="fixed inset-0 z-50 lg:hidden flex bg-slate-900/50 backdrop-blur-[1px]"
           onClick={() => setMobileOpen(false)}
         >
           <div
-            className="relative w-64 max-w-[85vw] bg-[#ECFDF5] shadow-2xl border-r border-emerald-200/80"
+            className="relative w-64 max-w-[85vw] bg-[#065F46] shadow-2xl border-r border-emerald-950/25"
             onClick={(e) => e.stopPropagation()}
           >
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
               aria-label="Tutup menu"
-              className="absolute right-3 top-4 rounded-lg p-1.5 text-emerald-800 hover:bg-emerald-100"
+              className="absolute right-3 top-4 rounded-lg p-1.5 text-emerald-100 hover:bg-white/15 hover:text-white"
             >
               <X className="h-5 w-5" />
             </button>
