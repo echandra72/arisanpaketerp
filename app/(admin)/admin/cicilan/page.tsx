@@ -897,26 +897,30 @@ function AdminCicilanContent() {
                       href={selectedWaLink}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 active:bg-emerald-800 transition-colors"
                     >
                       <MessageCircle className="h-3.5 w-3.5" />
                       Kirim Pengingat WhatsApp
                     </a>
                     {selectedSub.subscription_status === 'active' && (
-                      <Button size="sm" variant="outline" onClick={openManualPaymentModal} className="border-blue-300 text-blue-700 hover:bg-blue-50">
+                      <button
+                        type="button"
+                        onClick={openManualPaymentModal}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 active:bg-blue-800 transition-colors cursor-pointer"
+                      >
                         <PlusCircle className="h-3.5 w-3.5" />
                         Input Pembayaran Manual
-                      </Button>
+                      </button>
                     )}
-                    <Button
-                      size="sm"
-                      variant="outline"
+                    <button
+                      type="button"
                       onClick={openWaiveModal}
                       disabled={waivableInstallments.length === 0}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 text-xs font-semibold text-white shadow-xs hover:bg-amber-700 active:bg-amber-800 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       <ShieldCheck className="h-3.5 w-3.5" />
                       Beri Keringanan / Hapus Denda
-                    </Button>
+                    </button>
                   </div>
                 </div>
               </>
