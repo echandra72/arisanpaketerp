@@ -21,6 +21,11 @@ import type {
 
 function formatDbError(message: string | undefined, fallback: string): Error {
   if (!message) return new Error(fallback);
+  if (message.includes('chk_payments_proof_non_cash')) {
+    return new Error(
+      'Metode Transfer Bank dan QRIS wajib melampirkan foto/file bukti pembayaran terlebih dahulu.'
+    );
+  }
   return new Error(message);
 }
 

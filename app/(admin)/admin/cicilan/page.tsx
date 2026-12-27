@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
+  CheckCircle2,
+  Clock,
   ExternalLink,
   MessageCircle,
   PlusCircle,
@@ -19,8 +21,9 @@ import {
   fetchPayments,
   fetchSubscriptionOverviews,
 } from '@/lib/queries';
-import { submitPaymentRpc, waiveInstallmentLateFeeRpc } from '@/lib/rpc';
-import { persenLangsung, rupiah, tanggalWIB, todayWibIso } from '@/lib/format';
+import { submitPaymentRpc, verifyPaymentRpc, waiveInstallmentLateFeeRpc } from '@/lib/rpc';
+import { uploadProofFile } from '@/lib/storage';
+import { persenLangsung, rupiah, tanggalJamWIB, tanggalWIB, todayWibIso } from '@/lib/format';
 import { buildWaReminderLink } from '@/lib/wa';
 import { PAYMENT_METHOD_LABELS } from '@/lib/constants';
 import type {
@@ -46,6 +49,7 @@ import {
   useToast,
 } from '@/components/ui';
 import { MoneyInput } from '@/components/MoneyInput';
+import { ProofUploader } from '@/components/ProofUploader';
 import { TenantBadge, useAdminTenant } from '@/components/AdminShell';
 import { UsageGuideBanner, UsageGuideToggleButton } from '@/components/UsageGuide';
 import { useSupabaseRealtime } from '@/lib/useRealtime';
@@ -86,10 +90,12 @@ function AdminCicilanContent() {
   const [installments, setInstallments] = React.useState<VInstallmentAging[]>([]);
   const [subPayments, setSubPayments] = React.useState<Payment[]>([]);
 
-  // Modal Input Pembayaran Manual (rpc_submit_payment)
+  // Modal Input Pembayaran Manual (rpc_submit_payment + opsional auto rpc_verify_payment)
   const [payModalOpen, setPayModalOpen] = React.useState(false);
   const [payAmount, setPayAmount] = React.useState(0);
   const [payMethod, setPayMethod] = React.useState<PaymentMethod>('cash');
+  const [payProofFile, setPayProofFile] = React.useState<File | null>(null);
+  const [payAutoVerify, setPayAutoVerify] = React.useState(true);
   const [payNotes, setPayNotes] = React.useState('');
   const [paySaving, setPaySaving] = React.useState(false);
 
@@ -226,7 +232,7 @@ function AdminCicilanContent() {
     return Math.round(financed / tenor);
   };
 
-  // Map receipt numbers to paid installments for display
+  // Map receipt numbers to paid/partial installments for display
   const verifiedPaymentsAsc = React.useMemo(
     () =>
       [...subPayments]
@@ -235,13 +241,18 @@ function AdminCicilanContent() {
     [subPayments]
   );
 
-  const getReceiptForInstallment = (inst: VInstallmentAging, paidIdx: number): string => {
+  const pendingSubPayments = React.useMemo(
+    () => subPayments.filter((p) => p.status === 'pending'),
+    [subPayments]
+  );
+
+  const getPaymentForInstallment = (inst: VInstallmentAging, paidIdx: number): Payment | null => {
     const direct = verifiedPaymentsAsc.find((p) => p.target_installment_id === inst.installment_id);
-    if (direct) return direct.receipt_number;
-    if (inst.installment_status === 'paid' && verifiedPaymentsAsc[paidIdx]) {
-      return verifiedPaymentsAsc[paidIdx].receipt_number;
+    if (direct) return direct;
+    if ((inst.installment_status === 'paid' || inst.installment_status === 'partial') && verifiedPaymentsAsc[paidIdx]) {
+      return verifiedPaymentsAsc[paidIdx];
     }
-    return '-';
+    return null;
   };
 
   // WA link for selected contract
@@ -284,28 +295,67 @@ function AdminCicilanContent() {
     const firstDue = installments.find((i) => i.installment_status !== 'paid');
     setPayAmount(firstDue?.total_amount_outstanding ?? getMonthly(selectedSub));
     setPayMethod('cash');
+    setPayProofFile(null);
+    setPayAutoVerify(true);
     setPayNotes(`Pembayaran manual oleh Admin untuk ${selectedSub.contract_number}`);
     setPayModalOpen(true);
   };
 
+  const payNeedsProof = payMethod === 'transfer' || payMethod === 'qris';
+
   const handleManualPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedSub?.subscription_id || payAmount <= 0) return;
+    if (payNeedsProof && !payProofFile) {
+      toast.error(
+        'Bukti pembayaran wajib diunggah',
+        'Metode Transfer Bank dan QRIS wajib melampirkan foto/file bukti pembayaran.'
+      );
+      return;
+    }
     setPaySaving(true);
     try {
       const supabase = createClient();
-      await submitPaymentRpc(supabase, {
+      let proofPath: string | undefined;
+
+      if (payProofFile) {
+        const tid = selectedSub.tenant_id;
+        const cid = selectedSub.collector_id;
+        if (!tid || !cid) {
+          throw new Error('Data tenant atau kolektor pada kontrak tidak lengkap untuk upload bukti.');
+        }
+        proofPath = await uploadProofFile(supabase, tid, cid, payProofFile, 'manual');
+      }
+
+      const firstDue = installments.find((i) => i.installment_status !== 'paid');
+      const paymentId = await submitPaymentRpc(supabase, {
         p_subscription_id: selectedSub.subscription_id,
         p_amount: payAmount,
         p_payment_method: payMethod,
+        p_proof_path: proofPath,
+        p_target_installment_id: firstDue?.installment_id ?? undefined,
         p_notes: payNotes.trim() || undefined,
       });
-      toast.success(
-        'Setoran manual dicatat!',
-        'Setoran berstatus Menunggu Verifikasi — buka menu Verifikasi (Setoran) untuk menyetujui.'
-      );
+
+      if (payAutoVerify) {
+        const res = await verifyPaymentRpc(supabase, {
+          p_payment_id: paymentId,
+          p_allow_excess_as_credit: true,
+        });
+        toast.success(
+          `Pembayaran ${res.receipt_number} langsung diverifikasi!`,
+          `Pokok terpotong ${rupiah(res.principal_allocated)} • Reward kolektor +${rupiah(res.reward_credited)}.`
+        );
+      } else {
+        toast.success(
+          'Setoran manual dicatat!',
+          'Setoran berstatus Menunggu Verifikasi — buka menu Verifikasi (Setoran) untuk menyetujui.'
+        );
+      }
+
       setPayModalOpen(false);
-      await loadDetail(selectedSub.subscription_id);
+      setPayProofFile(null);
+      await Promise.all([loadMaster(true), loadDetail(selectedSub.subscription_id)]);
     } catch (err) {
       toast.error('Gagal mencatat setoran', err instanceof Error ? err.message : 'Terjadi kesalahan.');
     } finally {
@@ -699,9 +749,45 @@ function AdminCicilanContent() {
 
                 {/* Installment Table */}
                 <div>
-                  <h3 className="mb-3 text-sm font-bold text-slate-900">
-                    Jadwal Angsuran &amp; Status Pembayaran
-                  </h3>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-slate-900">
+                      Jadwal Angsuran &amp; Status Pembayaran
+                    </h3>
+                    {pendingSubPayments.length > 0 && (
+                      <Link
+                        href="/admin/verifikasi-setoran"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 transition-colors"
+                      >
+                        <Clock className="h-3 w-3 text-amber-600" />
+                        <span>
+                          {pendingSubPayments.length} setoran menunggu verifikasi (
+                          {rupiah(pendingSubPayments.reduce((s, p) => s + p.amount, 0))}) →
+                        </span>
+                      </Link>
+                    )}
+                  </div>
+
+                  {pendingSubPayments.length > 0 && (
+                    <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-900 space-y-1">
+                      <p className="font-semibold flex items-center gap-1.5">
+                        <Clock className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                        <span>
+                          Ada {pendingSubPayments.length} setoran berstatus Menunggu Verifikasi (belum memotong jadwal angsuran):
+                        </span>
+                      </p>
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {pendingSubPayments.map((p) => (
+                          <span
+                            key={p.id}
+                            className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-white px-2 py-0.5 text-[11px] font-mono text-amber-900"
+                          >
+                            <strong>{p.receipt_number}</strong> • {rupiah(p.amount)} ({PAYMENT_METHOD_LABELS[p.payment_method]}) • {tanggalJamWIB(p.paid_at)}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   {detailLoading ? (
                     <Spinner label="Memuat jadwal angsuran..." />
                   ) : (
@@ -723,7 +809,10 @@ function AdminCicilanContent() {
                             const isPartial = inst.installment_status === 'partial';
                             const od = !isPaid ? (inst.days_overdue ?? 0) : 0;
                             const totalTagihan = (inst.amount_due ?? 0) + (inst.net_late_fee_due ?? 0);
-                            const refCode = isPaid ? getReceiptForInstallment(inst, paidCounter++) : '-';
+                            const matchedPay =
+                              isPaid || isPartial ? getPaymentForInstallment(inst, paidCounter++) : null;
+                            const refCode = matchedPay?.receipt_number ?? '-';
+                            const paidDateVal = inst.paid_at ?? matchedPay?.paid_at ?? null;
                             return (
                               <Tr
                                 key={inst.installment_id ?? inst.installment_no}
@@ -751,7 +840,7 @@ function AdminCicilanContent() {
                                 </Td>
                                 <Td>
                                   <p className="text-slate-700">
-                                    {inst.paid_at ? tanggalWIB(inst.paid_at) : '-'}
+                                    {paidDateVal ? tanggalWIB(paidDateVal) : '-'}
                                   </p>
                                   {refCode !== '-' && (
                                     <p className="font-mono text-[10.5px] text-slate-500">{refCode}</p>
@@ -840,10 +929,11 @@ function AdminCicilanContent() {
       <Modal
         open={payModalOpen}
         onClose={() => !paySaving && setPayModalOpen(false)}
+        headerTone="primary"
         title="Input Pembayaran Manual"
         subtitle={
           selectedSub
-            ? `${selectedSub.consumer_name} • ${selectedSub.contract_number} (Masuk antrian Verifikasi Setoran)`
+            ? `${selectedSub.consumer_name} • ${selectedSub.contract_number}`
             : undefined
         }
         maxWidth="md"
@@ -852,8 +942,13 @@ function AdminCicilanContent() {
             <Button variant="outline" onClick={() => setPayModalOpen(false)} disabled={paySaving}>
               Batal
             </Button>
-            <Button type="submit" form="form-manual-payment" loading={paySaving}>
-              Simpan Setoran
+            <Button
+              type="submit"
+              form="form-manual-payment"
+              loading={paySaving}
+              disabled={payAmount <= 0 || (payNeedsProof && !payProofFile)}
+            >
+              {payAutoVerify ? 'Simpan & Verifikasi Sekarang' : 'Simpan ke Antrian Verifikasi'}
             </Button>
           </>
         }
@@ -862,6 +957,7 @@ function AdminCicilanContent() {
           <MoneyInput label="Nominal Setoran" value={payAmount} onChange={setPayAmount} required />
           <Select
             label="Metode Pembayaran"
+            tone="tinted"
             value={payMethod}
             onChange={(e) => setPayMethod(e.target.value as PaymentMethod)}
             options={(['cash', 'transfer', 'qris'] as PaymentMethod[]).map((m) => ({
@@ -869,8 +965,39 @@ function AdminCicilanContent() {
               label: PAYMENT_METHOD_LABELS[m],
             }))}
           />
+
+          <ProofUploader
+            file={payProofFile}
+            onChange={setPayProofFile}
+            required={payNeedsProof}
+            label={
+              payNeedsProof
+                ? `Bukti ${PAYMENT_METHOD_LABELS[payMethod]} (Wajib)`
+                : 'Bukti Kwitansi Tunai (Opsional)'
+            }
+          />
+
+          <label className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-900 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={payAutoVerify}
+              onChange={(e) => setPayAutoVerify(e.target.checked)}
+              className="mt-0.5 rounded border-emerald-300 text-emerald-600 focus:ring-emerald-500"
+            />
+            <span>
+              <strong className="flex items-center gap-1 text-emerald-900">
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                Langsung Verifikasi &amp; Potong Angsuran Sekarang
+              </strong>
+              <span className="block text-[11px] text-emerald-800/80 mt-0.5">
+                Tgl Bayar, Ref kwitansi, status Lunas/Sebagian, dan komisi kolektor langsung terisi otomatis. Lepas centang jika ingin lewat antrian Verifikasi Setoran.
+              </span>
+            </span>
+          </label>
+
           <Textarea
             label="Catatan"
+            tone="tinted"
             rows={2}
             value={payNotes}
             onChange={(e) => setPayNotes(e.target.value)}
