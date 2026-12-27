@@ -627,13 +627,19 @@ export default function AdminDashboardPage() {
                           : settings?.wa_reminder_template ??
                             'Halo {nama_konsumen}, pengingat cicilan paket {nama_paket} sebesar Rp {nominal_tagihan}.',
                       namaKonsumen: s.consumer_name ?? '',
+                      noKontrak: s.contract_number ?? '',
                       cicilanKe: (s.paid_installments ?? 0) + 1,
+                      tenor: s.tenor_months ?? 12,
                       namaPaket: s.package_name ?? '',
+                      periode: periods.find((p) => p.id === s.period_id)?.name ?? '',
                       nominalTagihan: s.total_remaining_principal ?? 0,
+                      nominalDenda: s.total_late_fee_due ?? 0,
                       jatuhTempo: s.next_due_date ?? '',
                       hariTelat: s.max_days_overdue ?? 0,
                       totalTagihan: (s.total_remaining_principal ?? 0) + (s.total_late_fee_due ?? 0),
+                      sisaTagihan: s.total_remaining_principal ?? 0,
                       namaKolektor: s.collector_name ?? '',
+                      customVariables: settings?.wa_custom_variables,
                     })
                   : null;
 

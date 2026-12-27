@@ -7,20 +7,33 @@ import {
   Award,
   Calendar,
   Check,
+  Edit3,
   Landmark,
   MessageCircle,
   Plus,
   RotateCcw,
   Settings,
   Shield,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
   X,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { fetchAppSettings, fetchArisanPeriods, fetchTenants } from '@/lib/queries';
 import { tanggalWIB, todayWibIso } from '@/lib/format';
-import { fillWaTemplate } from '@/lib/wa';
+import {
+  fillWaTemplate,
+  formatWaToken,
+  normalizeWaVariableKey,
+  parseWaCustomVariables,
+  parseWaHiddenSystemVars,
+  WA_SYSTEM_VAR_KEYS,
+  WA_SYSTEM_VARIABLES,
+  type WaCustomVariable,
+} from '@/lib/wa';
 import { DEFAULT_BANK_OPTIONS, LATE_FEE_TYPE_LABELS } from '@/lib/constants';
-import type { AppSettings, ArisanPeriod, LateFeeType, Tenant } from '@/lib/types';
+import type { AppSettings, ArisanPeriod, Json, LateFeeType, Tenant } from '@/lib/types';
 import {
   Badge,
   Button,
@@ -46,16 +59,12 @@ import { useSupabaseRealtime } from '@/lib/useRealtime';
 type SettingsTab = 'umum' | 'denda' | 'reward' | 'wa' | 'rbac';
 type WaTemplateKey = 'reminder' | 'overdue' | 'receipt';
 
-const WA_PLACEHOLDERS = [
-  '{nama_konsumen}',
-  '{cicilan_ke}',
-  '{nama_paket}',
-  '{nominal_tagihan}',
-  '{jatuh_tempo}',
-  '{hari_telat}',
-  '{total_tagihan}',
-  '{nama_kolektor}',
-];
+const WA_CATEGORY_LABELS: Record<'konsumen' | 'tagihan' | 'kwitansi' | 'usaha', string> = {
+  konsumen: 'Konsumen & Kontrak',
+  tagihan: 'Tagihan & Denda',
+  kwitansi: 'Kwitansi Setoran',
+  usaha: 'Kolektor & Usaha',
+};
 
 const TAB_GUIDES: Record<
   SettingsTab,
@@ -98,16 +107,16 @@ const TAB_GUIDES: Record<
     note: 'Tarif khusus untuk kolektor tertentu (mis. 7,5%) diatur di menu Kolektor (tombol Ubah). Perubahan tarif tidak mengubah kontrak lama yang sudah dikunci.',
   },
   wa: {
-    title: 'Petunjuk Pemakaian — WhatsApp Gateway (wa.me 1-Klik)',
+    title: 'Petunjuk Pemakaian — WhatsApp Gateway & Kelola Variabel',
     summary:
-      'Kelola seluruh redaksi pesan WhatsApp penagihan dan kwitansi yang dipakai tombol "Kirim WA" di Web Admin maupun Mobile PWA Kolektor.',
+      'Kelola seluruh redaksi pesan WhatsApp penagihan & kwitansi serta tambah/kurangkan variabel sistem maupun variabel kustom tenant.',
     steps: [
       'Sunting 3 template pesan sesuai bahasa usaha Anda: (1) Pengingat Jatuh Tempo, (2) Pengingat Keterlambatan/Overdue, dan (3) Kwitansi Setoran Terverifikasi.',
-      'Gunakan variabel dalam tanda kurung kurawal seperti {nama_konsumen}, {cicilan_ke}, {nama_paket}, {nominal_tagihan}, {jatuh_tempo}, {hari_telat}, {total_tagihan}, dan {nama_kolektor} agar data terisi otomatis.',
-      'Untuk melihat contoh hasil pesan terisi otomatis, Anda bisa mengecek kotak Pratinjau di tab "Denda & Keterlambatan".',
-      'Klik "Simpan Pengaturan" agar perubahan langsung berlaku untuk semua Admin dan Kolektor.',
+      'Klik tombol "Kelola Variabel (+/-)" untuk menambah atau mengurangi (menyembunyikan) 17 variabel sistem otomatis seperti {no_kontrak}, {tenor}, {nominal_denda}, {sisa_tagihan}, atau {nama_tenant}.',
+      'Buat Variabel Kustom Anda sendiri (mis. {rekening_transfer} = "BCA 123456 a.n. Usaha" atau {alamat_kantor}) — variabel kustom otomatis muncul sebagai chip hijau yang tinggal diklik untuk disisipkan ke pesan.',
+      'Periksa hasil di kotak Pratinjau Pesan, lalu klik "Simpan Pengaturan" agar perubahan template langsung berlaku di Web Admin dan Mobile PWA Kolektor.',
     ],
-    note: 'Pengiriman WhatsApp menggunakan tautan resmi wa.me langsung dari perangkat (gratis, tanpa biaya bulanan gateway pihak ketiga).',
+    note: 'Penambahan/pengurangan variabel tersimpan otomatis ke database tenant secara real-time. Pengiriman WA menggunakan tautan resmi wa.me (gratis tanpa biaya gateway pihak ketiga).',
   },
   rbac: {
     title: 'Petunjuk Pemakaian — Hak Akses / RBAC & Multi-Tenant',
@@ -158,6 +167,14 @@ export default function AdminPengaturanPage() {
   const [waReminder, setWaReminder] = React.useState('');
   const [waOverdue, setWaOverdue] = React.useState('');
   const [waReceipt, setWaReceipt] = React.useState('');
+  const [waCustomVars, setWaCustomVars] = React.useState<WaCustomVariable[]>([]);
+  const [waHiddenSystemVars, setWaHiddenSystemVars] = React.useState<string[]>([]);
+  const [savingWaVars, setSavingWaVars] = React.useState(false);
+  const [varModalOpen, setVarModalOpen] = React.useState(false);
+  const [editingCustomKey, setEditingCustomKey] = React.useState<string | null>(null);
+  const [customKeyInput, setCustomKeyInput] = React.useState('');
+  const [customLabelInput, setCustomLabelInput] = React.useState('');
+  const [customValueInput, setCustomValueInput] = React.useState('');
   const [bankOptions, setBankOptions] = React.useState<string[]>([...DEFAULT_BANK_OPTIONS]);
   const [newBankName, setNewBankName] = React.useState('');
   const [savingBank, setSavingBank] = React.useState(false);
@@ -192,6 +209,8 @@ export default function AdminPengaturanPage() {
     setWaReminder(s.wa_reminder_template);
     setWaOverdue(s.wa_overdue_template);
     setWaReceipt(s.wa_receipt_template);
+    setWaCustomVars(parseWaCustomVariables(s.wa_custom_variables));
+    setWaHiddenSystemVars(parseWaHiddenSystemVars(s.wa_hidden_system_vars));
     setBankOptions(
       Array.isArray(s.bank_options) && s.bank_options.length > 0
         ? s.bank_options
@@ -221,8 +240,12 @@ export default function AdminPengaturanPage() {
           selectedTenantIdRef.current = target.tenant_id;
           setSelectedTenantId(target.tenant_id);
           hydrateForm(target);
-        } else if (Array.isArray(target.bank_options) && target.bank_options.length > 0) {
-          setBankOptions(target.bank_options);
+        } else {
+          if (Array.isArray(target.bank_options) && target.bank_options.length > 0) {
+            setBankOptions(target.bank_options);
+          }
+          setWaCustomVars(parseWaCustomVariables(target.wa_custom_variables));
+          setWaHiddenSystemVars(parseWaHiddenSystemVars(target.wa_hidden_system_vars));
         }
       }
     } catch (err) {
@@ -314,6 +337,147 @@ export default function AdminPengaturanPage() {
     await persistBankOptions(nextList, `Bank "${bank}" dihapus`);
   };
 
+  // Persist kelola variabel WhatsApp (tambah / kurangkan sistem & kustom) langsung ke app_settings
+  const persistWaVariables = async (
+    nextCustom: WaCustomVariable[],
+    nextHidden: string[],
+    successMsg: string
+  ) => {
+    if (!selectedTenantId) return;
+    setSavingWaVars(true);
+    try {
+      const supabase = createClient();
+      const customJson = nextCustom as unknown as NonNullable<Json>;
+      const { error: updErr } = await supabase
+        .from('app_settings')
+        .update({
+          wa_custom_variables: customJson,
+          wa_hidden_system_vars: nextHidden,
+        })
+        .eq('tenant_id', selectedTenantId);
+      if (updErr) throw new Error(updErr.message);
+      setWaCustomVars(nextCustom);
+      setWaHiddenSystemVars(nextHidden);
+      setSettingsList((prev) =>
+        prev.map((s) =>
+          s.tenant_id === selectedTenantId
+            ? {
+                ...s,
+                wa_custom_variables: customJson,
+                wa_hidden_system_vars: nextHidden,
+              }
+            : s
+        )
+      );
+      toast.success(successMsg);
+    } catch (err) {
+      toast.error(
+        'Gagal menyimpan variabel WA',
+        err instanceof Error ? err.message : 'Terjadi kesalahan.'
+      );
+    } finally {
+      setSavingWaVars(false);
+    }
+  };
+
+  const handleToggleSystemVar = async (key: string) => {
+    const isHidden = waHiddenSystemVars.includes(key);
+    const nextHidden = isHidden
+      ? waHiddenSystemVars.filter((k) => k !== key)
+      : [...waHiddenSystemVars, key];
+    const token = formatWaToken(key);
+    await persistWaVariables(
+      waCustomVars,
+      nextHidden,
+      isHidden ? `Variabel ${token} ditambahkan ke daftar aktif` : `Variabel ${token} dikurangkan dari daftar aktif`
+    );
+  };
+
+  const handleRestoreAllSystemVars = async () => {
+    await persistWaVariables(waCustomVars, [], 'Semua 17 variabel sistem diaktifkan kembali');
+  };
+
+  const resetCustomVarForm = () => {
+    setEditingCustomKey(null);
+    setCustomKeyInput('');
+    setCustomLabelInput('');
+    setCustomValueInput('');
+  };
+
+  const handleSaveCustomVar = async () => {
+    const cleanKey = normalizeWaVariableKey(customKeyInput);
+    const cleanLabel = customLabelInput.trim() || cleanKey;
+    const cleanValue = customValueInput.trim();
+
+    if (!cleanKey) {
+      toast.error('Kode variabel tidak valid', 'Gunakan huruf, angka, atau garis bawah (mis. rekening_transfer).');
+      return;
+    }
+    if (WA_SYSTEM_VAR_KEYS.has(cleanKey)) {
+      toast.error(
+        'Kode bentrok dengan variabel sistem',
+        `{${cleanKey}} adalah variabel bawaan sistem. Gunakan nama lain.`
+      );
+      return;
+    }
+    if (!cleanValue) {
+      toast.error('Nilai variabel wajib diisi', 'Masukkan teks yang akan menggantikan variabel ini di pesan WA.');
+      return;
+    }
+
+    const existsOther = waCustomVars.some(
+      (v) => v.key === cleanKey && v.key !== editingCustomKey
+    );
+    if (existsOther) {
+      toast.error('Variabel sudah ada', `Variabel {${cleanKey}} sudah terdaftar.`);
+      return;
+    }
+
+    const nextCustom: WaCustomVariable[] = editingCustomKey
+      ? waCustomVars.map((v) =>
+          v.key === editingCustomKey
+            ? { key: cleanKey, label: cleanLabel, value: cleanValue }
+            : v
+        )
+      : [...waCustomVars, { key: cleanKey, label: cleanLabel, value: cleanValue }];
+
+    await persistWaVariables(
+      nextCustom,
+      waHiddenSystemVars,
+      editingCustomKey
+        ? `Variabel kustom {${cleanKey}} diperbarui`
+        : `Variabel kustom {${cleanKey}} ditambahkan`
+    );
+    resetCustomVarForm();
+  };
+
+  const handleDeleteCustomVar = async (key: string) => {
+    const nextCustom = waCustomVars.filter((v) => v.key !== key);
+    if (editingCustomKey === key) resetCustomVarForm();
+    await persistWaVariables(
+      nextCustom,
+      waHiddenSystemVars,
+      `Variabel kustom {${key}} dihapus`
+    );
+  };
+
+  const handleStartEditCustomVar = (cv: WaCustomVariable) => {
+    setEditingCustomKey(cv.key);
+    setCustomKeyInput(cv.key);
+    setCustomLabelInput(cv.label);
+    setCustomValueInput(cv.value);
+  };
+
+  const activeSystemVars = React.useMemo(
+    () => WA_SYSTEM_VARIABLES.filter((v) => !waHiddenSystemVars.includes(v.key)),
+    [waHiddenSystemVars]
+  );
+
+  const hiddenSystemVarsList = React.useMemo(
+    () => WA_SYSTEM_VARIABLES.filter((v) => waHiddenSystemVars.includes(v.key)),
+    [waHiddenSystemVars]
+  );
+
   const handleRevertSaved = () => {
     const found = settingsList.find((x) => x.tenant_id === selectedTenantId);
     if (found) {
@@ -354,6 +518,8 @@ export default function AdminPengaturanPage() {
           wa_reminder_template: waReminder,
           wa_overdue_template: waOverdue,
           wa_receipt_template: waReceipt,
+          wa_custom_variables: waCustomVars as unknown as NonNullable<Json>,
+          wa_hidden_system_vars: waHiddenSystemVars,
           bank_options: bankOptions,
         })
         .eq('tenant_id', selectedTenantId);
@@ -419,21 +585,389 @@ export default function AdminPengaturanPage() {
     else setWaReceipt(val);
   };
 
+  const activePeriodObj = tenantPeriods.find((p) => p.id === activePeriodId) ?? tenantPeriods[0];
+  const activeTenantName = tenantNameMap.get(selectedTenantId) ?? 'Arisan Paket Berkah';
+
   const waPreviewText = fillWaTemplate({
     phone: '081244559988',
     template: activeWaValue,
     namaKonsumen: 'Ibu Maria Kalengkongan',
+    noKontrak: 'KTR-2026-00001',
     cicilanKe: 9,
+    tenor: 12,
     namaPaket: 'Paket Keluarga Natal',
+    periode: activePeriodObj?.name ?? 'Natal 2026 & Tahun Baru 2027',
     nominalTagihan: 150000,
+    nominalDenda: 10000,
     jatuhTempo: todayWibIso(),
     hariTelat: 5,
     totalTagihan: 160000,
     namaKolektor: 'Ibu Rina',
-    noKwitansi: 'PAY-2026-0012',
+    noHpKolektor: '0812-4455-9988',
+    namaTenant: activeTenantName,
+    noKwitansi: 'PAY-2026-000012',
     nominalBayar: 150000,
     sisaTagihan: 450000,
+    customVariables: waCustomVars,
   });
+
+  const insertWaToken = (token: string) => {
+    const trimmed = activeWaValue.trimEnd();
+    setActiveWaValue(trimmed ? `${trimmed} ${token}` : token);
+  };
+
+  const renderActiveVariableChips = (onPickToken: (token: string) => void) => (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[11px] font-semibold text-slate-500">
+          Variabel Aktif ({activeSystemVars.length + waCustomVars.length}) — klik untuk sisipkan:
+        </p>
+        <button
+          type="button"
+          onClick={() => setVarModalOpen(true)}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50/80 px-2.5 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 transition-colors cursor-pointer"
+        >
+          <SlidersHorizontal className="h-3 w-3" />
+          Kelola Variabel (+/-)
+        </button>
+      </div>
+
+      <div className="flex flex-wrap gap-1.5">
+        {activeSystemVars.map((v) => (
+          <span
+            key={v.key}
+            className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-300 hover:bg-blue-50/70 transition-colors"
+          >
+            <button
+              type="button"
+              title={`${v.label} (contoh: ${v.sampleValue}) — klik untuk sisipkan`}
+              onClick={() => onPickToken(v.token)}
+              className="px-2 py-1 font-mono text-[11px] hover:text-blue-700 cursor-pointer"
+            >
+              {v.token}
+            </button>
+            <button
+              type="button"
+              disabled={savingWaVars}
+              title={`Kurangkan / sembunyikan ${v.token} dari daftar aktif`}
+              aria-label={`Kurangkan variabel ${v.token}`}
+              onClick={() => void handleToggleSystemVar(v.key)}
+              className="pr-1.5 pl-0.5 py-1 text-slate-400 hover:text-rose-600 cursor-pointer disabled:opacity-40"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </span>
+        ))}
+
+        {waCustomVars.map((cv) => {
+          const tok = `{${cv.key}}`;
+          return (
+            <span
+              key={cv.key}
+              className="inline-flex items-center rounded-lg border border-emerald-200 bg-emerald-50/80 text-emerald-800 hover:border-emerald-400 hover:bg-emerald-100/70 transition-colors"
+            >
+              <button
+                type="button"
+                title={`Kustom: ${cv.label} = "${cv.value}" — klik untuk sisipkan`}
+                onClick={() => onPickToken(tok)}
+                className="inline-flex items-center gap-1 px-2 py-1 font-mono text-[11px] font-semibold cursor-pointer"
+              >
+                <Sparkles className="h-3 w-3 text-emerald-600 shrink-0" />
+                <span>{tok}</span>
+              </button>
+              <button
+                type="button"
+                disabled={savingWaVars}
+                title={`Hapus variabel kustom ${tok}`}
+                aria-label={`Hapus variabel kustom ${tok}`}
+                onClick={() => void handleDeleteCustomVar(cv.key)}
+                className="pr-1.5 pl-0.5 py-1 text-emerald-600/70 hover:text-rose-600 cursor-pointer disabled:opacity-40"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          );
+        })}
+
+        {activeSystemVars.length === 0 && waCustomVars.length === 0 && (
+          <p className="text-xs text-slate-400 italic">
+            Semua variabel disembunyikan. Klik &quot;Kelola Variabel (+/-)&quot; untuk menambahkan kembali.
+          </p>
+        )}
+      </div>
+
+      {hiddenSystemVarsList.length > 0 && (
+        <p className="text-[10.5px] text-slate-400">
+          {hiddenSystemVarsList.length} variabel sistem sedang dikurangkan/disembunyikan — klik{' '}
+          <button
+            type="button"
+            onClick={() => setVarModalOpen(true)}
+            className="font-semibold text-blue-600 hover:underline cursor-pointer"
+          >
+            Kelola Variabel (+/-)
+          </button>{' '}
+          untuk mengaktifkan kembali.
+        </p>
+      )}
+    </div>
+  );
+
+  const renderWaVariableManagerBody = () => {
+    const normalizedPreview = normalizeWaVariableKey(customKeyInput);
+    const categories: ('konsumen' | 'tagihan' | 'kwitansi' | 'usaha')[] = [
+      'konsumen',
+      'tagihan',
+      'kwitansi',
+      'usaha',
+    ];
+    const quickPresets: WaCustomVariable[] = [
+      {
+        key: 'rekening_transfer',
+        label: 'Rekening Transfer',
+        value: `BCA 1234567890 a.n. ${activeTenantName}`,
+      },
+      {
+        key: 'alamat_kantor',
+        label: 'Alamat Kantor / Toko',
+        value: 'Jl. Sam Ratulangi No. 10, Manado',
+      },
+      {
+        key: 'jam_layanan',
+        label: 'Jam Layanan Admin',
+        value: 'Senin–Sabtu pukul 08.00–17.00',
+      },
+    ];
+
+    return (
+      <div className="space-y-5">
+        {/* Bagian 1: Variabel Sistem Otomatis (+/-) */}
+        <div className="rounded-xl border border-blue-200/80 bg-blue-50/30 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                1. Variabel Sistem Otomatis ({activeSystemVars.length}/{WA_SYSTEM_VARIABLES.length} Aktif)
+              </h3>
+              <p className="text-xs text-slate-500">
+                Klik chip untuk <strong>menambah (+)</strong> atau <strong>mengurangkan (×)</strong> variabel dari daftar cepat template.
+              </p>
+            </div>
+            {hiddenSystemVarsList.length > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={savingWaVars}
+                onClick={() => void handleRestoreAllSystemVars()}
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Aktifkan Semua
+              </Button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {categories.map((cat) => {
+              const items = WA_SYSTEM_VARIABLES.filter((v) => v.category === cat);
+              return (
+                <div
+                  key={cat}
+                  className="rounded-xl border border-slate-200/80 bg-white p-3 space-y-2"
+                >
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                    {WA_CATEGORY_LABELS[cat]}
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {items.map((v) => {
+                      const active = !waHiddenSystemVars.includes(v.key);
+                      return (
+                        <button
+                          key={v.key}
+                          type="button"
+                          disabled={savingWaVars}
+                          title={`${v.label} (contoh: ${v.sampleValue})`}
+                          onClick={() => void handleToggleSystemVar(v.key)}
+                          className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-mono transition-colors cursor-pointer disabled:opacity-50 ${
+                            active
+                              ? 'border-blue-300 bg-blue-50 text-blue-800 hover:bg-rose-50 hover:border-rose-300 hover:text-rose-700'
+                              : 'border-dashed border-slate-300 bg-slate-50 text-slate-400 hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-700'
+                          }`}
+                        >
+                          {active ? (
+                            <Check className="h-3 w-3 text-blue-600 shrink-0" />
+                          ) : (
+                            <Plus className="h-3 w-3 text-slate-400 shrink-0" />
+                          )}
+                          <span>{v.token}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Bagian 2: Variabel Kustom Tenant (Tambah / Ubah / Hapus) */}
+        <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/30 p-4 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                <Sparkles className="h-4 w-4 text-emerald-600" />
+                <span>2. Variabel Kustom Usaha / Tenant ({waCustomVars.length})</span>
+              </h3>
+              <p className="text-xs text-slate-500">
+                Tambahkan variabel teks tetap sendiri (mis. nomor rekening transfer, alamat toko, atau kontak admin).
+              </p>
+            </div>
+            {editingCustomKey && (
+              <Button type="button" size="sm" variant="ghost" onClick={resetCustomVarForm}>
+                Batal Ubah
+              </Button>
+            )}
+          </div>
+
+          {/* Preset cepat 1-klik bila belum ditambahkan */}
+          {quickPresets.some((p) => !waCustomVars.some((cv) => cv.key === p.key)) && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-slate-500">Contoh cepat:</span>
+              {quickPresets
+                .filter((p) => !waCustomVars.some((cv) => cv.key === p.key))
+                .map((p) => (
+                  <button
+                    key={p.key}
+                    type="button"
+                    onClick={() => {
+                      setEditingCustomKey(null);
+                      setCustomKeyInput(p.key);
+                      setCustomLabelInput(p.label);
+                      setCustomValueInput(p.value);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100/70 cursor-pointer"
+                  >
+                    <Plus className="h-3 w-3" />
+                    {`{${p.key}}`}
+                  </button>
+                ))}
+            </div>
+          )}
+
+          {/* Form Tambah / Ubah Variabel Kustom */}
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end bg-white rounded-xl border border-emerald-200/70 p-3.5">
+            <div className="sm:col-span-4">
+              <Input
+                label="Kode Variabel"
+                tone="tinted"
+                placeholder="rekening_transfer"
+                value={customKeyInput}
+                onChange={(e) => setCustomKeyInput(e.target.value)}
+                hint={
+                  normalizedPreview
+                    ? `Token: {${normalizedPreview}}`
+                    : 'Huruf kecil, angka & garis bawah'
+                }
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <Input
+                label="Label Singkat"
+                tone="tinted"
+                placeholder="Rekening Transfer"
+                value={customLabelInput}
+                onChange={(e) => setCustomLabelInput(e.target.value)}
+                hint="Nama deskriptif"
+              />
+            </div>
+            <div className="sm:col-span-5">
+              <Input
+                label="Nilai Teks Pengganti"
+                tone="tinted"
+                placeholder="BCA 1234567890 a.n. Chezy Paket"
+                value={customValueInput}
+                onChange={(e) => setCustomValueInput(e.target.value)}
+                hint="Teks otomatis di pesan WA"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void handleSaveCustomVar();
+                  }
+                }}
+              />
+            </div>
+            <div className="sm:col-span-12 flex justify-end gap-2 pt-1">
+              {editingCustomKey && (
+                <Button type="button" size="sm" variant="outline" onClick={resetCustomVarForm}>
+                  Batal
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="sm"
+                loading={savingWaVars}
+                disabled={!normalizedPreview || !customValueInput.trim()}
+                onClick={() => void handleSaveCustomVar()}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                {editingCustomKey ? 'Simpan Perubahan Variabel' : 'Tambah Variabel Kustom'}
+              </Button>
+            </div>
+          </div>
+
+          {/* Daftar Variabel Kustom Tersimpan */}
+          {waCustomVars.length === 0 ? (
+            <p className="text-xs text-slate-500 text-center py-2">
+              Belum ada variabel kustom. Isi form di atas atau klik salah satu contoh cepat untuk menambahkan.
+            </p>
+          ) : (
+            <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+              <Table>
+                <Thead>
+                  <Tr>
+                    <Th>Token</Th>
+                    <Th>Label</Th>
+                    <Th>Isi Nilai di Pesan WA</Th>
+                    <Th align="right">Aksi</Th>
+                  </Tr>
+                </Thead>
+                <Tbody>
+                  {waCustomVars.map((cv) => (
+                    <Tr key={cv.key}>
+                      <Td className="font-mono text-xs font-bold text-emerald-700 whitespace-nowrap">
+                        {`{${cv.key}}`}
+                      </Td>
+                      <Td className="text-xs font-semibold text-slate-800">{cv.label}</Td>
+                      <Td className="text-xs text-slate-600">{cv.value}</Td>
+                      <Td align="right" className="whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            title="Ubah variabel"
+                            onClick={() => handleStartEditCustomVar(cv)}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 cursor-pointer"
+                          >
+                            <Edit3 className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            title="Hapus variabel"
+                            disabled={savingWaVars}
+                            onClick={() => void handleDeleteCustomVar(cv.key)}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-rose-600 hover:border-rose-300 hover:bg-rose-50 cursor-pointer disabled:opacity-40"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </Td>
+                    </Tr>
+                  ))}
+                </Tbody>
+              </Table>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
 
   if (loading) return <Spinner label="Memuat pengaturan sistem..." />;
   if (error) return <ErrorBanner message={error} onRetry={() => void load(false)} />;
@@ -713,23 +1247,7 @@ export default function AdminPengaturanPage() {
                 ]}
               />
 
-              <div>
-                <p className="text-[11px] font-semibold text-slate-500 mb-1.5">
-                  Variabel Tersedia (klik untuk sisipkan):
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {WA_PLACEHOLDERS.map((tok) => (
-                    <button
-                      key={tok}
-                      type="button"
-                      onClick={() => setActiveWaValue(`${activeWaValue} ${tok}`)}
-                      className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-[11px] text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 cursor-pointer"
-                    >
-                      {tok}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              {renderActiveVariableChips(insertWaToken)}
 
               <Textarea
                 label="Isi Template Pesan"
@@ -962,38 +1480,106 @@ export default function AdminPengaturanPage() {
           </div>
         )}
 
-        {/* TAB 4: WHATSAPP GATEWAY (All 3 Templates) */}
+        {/* TAB 4: WHATSAPP GATEWAY (Kelola Variabel +/- & Semua Template) */}
         {activeTab === 'wa' && (
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs space-y-5">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                Semua Template Pesan WhatsApp (wa.me 1-Klik)
-              </h2>
-              <p className="text-xs text-slate-500">
-                Placeholder: {WA_PLACEHOLDERS.join(', ')}
-              </p>
+          <div className="space-y-5">
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 border border-blue-200/60">
+                    <SlidersHorizontal className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">
+                      Kelola Variabel Template WhatsApp (Tambah / Kurang)
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Aktifkan atau kurangkan 17 variabel sistem otomatis serta tambah/ubah/hapus variabel kustom milik tenant ini.
+                    </p>
+                  </div>
+                </div>
+                <Badge tone="success">Tersimpan Otomatis</Badge>
+              </div>
+
+              {renderWaVariableManagerBody()}
             </div>
-            <Textarea
-              label="1. Template Pengingat Jatuh Tempo"
-              rows={3}
-              value={waReminder}
-              onChange={(e) => setWaReminder(e.target.value)}
-              required
-            />
-            <Textarea
-              label="2. Template Pengingat Keterlambatan (Overdue)"
-              rows={3}
-              value={waOverdue}
-              onChange={(e) => setWaOverdue(e.target.value)}
-              required
-            />
-            <Textarea
-              label="3. Template Kwitansi Setoran Terverifikasi"
-              rows={3}
-              value={waReceipt}
-              onChange={(e) => setWaReceipt(e.target.value)}
-              required
-            />
+
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs space-y-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    Semua Template Pesan WhatsApp (wa.me 1-Klik)
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Pilih target template di bawah lalu klik chip variabel untuk menyisipkan otomatis.
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {(
+                    [
+                      { id: 'reminder', label: '1. Jatuh Tempo' },
+                      { id: 'overdue', label: '2. Overdue' },
+                      { id: 'receipt', label: '3. Kwitansi' },
+                    ] as { id: WaTemplateKey; label: string }[]
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setSelectedWaKey(t.id)}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                        selectedWaKey === t.id
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {renderActiveVariableChips(insertWaToken)}
+
+              <Textarea
+                label="1. Template Pengingat Jatuh Tempo"
+                rows={3}
+                value={waReminder}
+                onFocus={() => setSelectedWaKey('reminder')}
+                onChange={(e) => setWaReminder(e.target.value)}
+                required
+              />
+              <Textarea
+                label="2. Template Pengingat Keterlambatan (Overdue)"
+                rows={3}
+                value={waOverdue}
+                onFocus={() => setSelectedWaKey('overdue')}
+                onChange={(e) => setWaOverdue(e.target.value)}
+                required
+              />
+              <Textarea
+                label="3. Template Kwitansi Setoran Terverifikasi"
+                rows={3}
+                value={waReceipt}
+                onFocus={() => setSelectedWaKey('receipt')}
+                onChange={(e) => setWaReceipt(e.target.value)}
+                required
+              />
+
+              <div>
+                <p className="text-xs font-semibold text-slate-700 mb-1.5">
+                  Pratinjau Pesan Aktif (
+                  {selectedWaKey === 'reminder'
+                    ? 'Pengingat Jatuh Tempo'
+                    : selectedWaKey === 'overdue'
+                      ? 'Pengingat Keterlambatan'
+                      : 'Kwitansi Setoran'}
+                  )
+                </p>
+                <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 text-xs text-slate-700 whitespace-pre-wrap leading-relaxed">
+                  {waPreviewText}
+                </div>
+              </div>
+            </div>
           </div>
         )}
 
@@ -1070,6 +1656,34 @@ export default function AdminPengaturanPage() {
           Simpan Pengaturan
         </Button>
       </div>
+
+      {/* Modal Kelola Variabel Template WhatsApp (+/-) */}
+      <Modal
+        open={varModalOpen}
+        onClose={() => {
+          if (!savingWaVars) {
+            setVarModalOpen(false);
+            resetCustomVarForm();
+          }
+        }}
+        title="Kelola Variabel Template WhatsApp"
+        subtitle="Tambah / kurangkan variabel sistem otomatis dan buat variabel kustom tenant."
+        headerTone="primary"
+        maxWidth="xl"
+        footer={
+          <Button
+            type="button"
+            onClick={() => {
+              setVarModalOpen(false);
+              resetCustomVarForm();
+            }}
+          >
+            Selesai
+          </Button>
+        }
+      >
+        {renderWaVariableManagerBody()}
+      </Modal>
 
       {/* Modal Tambah Periode */}
       <Modal

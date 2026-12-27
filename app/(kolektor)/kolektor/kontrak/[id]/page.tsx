@@ -312,13 +312,18 @@ export default function KolektorKontrakDetailPage() {
                       phone: sub.consumer_phone,
                       template: tpl,
                       namaKonsumen: sub.consumer_name ?? '',
+                      noKontrak: sub.contract_number ?? '',
                       cicilanKe: inst.installment_no ?? 1,
+                      tenor: sub.tenor_months ?? 12,
                       namaPaket: sub.package_name ?? '',
                       nominalTagihan: inst.remaining_principal ?? 0,
+                      nominalDenda: inst.net_late_fee_due ?? 0,
                       jatuhTempo: inst.due_date ?? '',
                       hariTelat: od,
                       totalTagihan: inst.total_amount_outstanding ?? 0,
+                      sisaTagihan: sub.total_remaining_principal ?? 0,
                       namaKolektor: sub.collector_name ?? '',
+                      customVariables: settings?.wa_custom_variables,
                     }}
                   />
                 </div>

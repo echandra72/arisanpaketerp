@@ -226,6 +226,8 @@ export type Database = {
           tenant_id: string
           updated_at: string
           updated_by: string | null
+          wa_custom_variables: NonNullable<Json>
+          wa_hidden_system_vars: string[]
           wa_overdue_template: string
           wa_receipt_template: string
           wa_reminder_template: string
@@ -247,6 +249,8 @@ export type Database = {
           tenant_id: string
           updated_at?: string
           updated_by?: string | null
+          wa_custom_variables?: NonNullable<Json>
+          wa_hidden_system_vars?: string[]
           wa_overdue_template?: string
           wa_receipt_template?: string
           wa_reminder_template?: string
@@ -267,6 +271,8 @@ export type Database = {
           tenant_id?: string
           updated_at?: string
           updated_by?: string | null
+          wa_custom_variables?: NonNullable<Json>
+          wa_hidden_system_vars?: string[]
           wa_overdue_template?: string
           wa_receipt_template?: string
           wa_reminder_template?: string

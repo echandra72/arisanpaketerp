@@ -258,14 +258,18 @@ function AdminCicilanContent() {
       phone: selectedSub.consumer_phone ?? '',
       template,
       namaKonsumen: selectedSub.consumer_name ?? '',
+      noKontrak: selectedSub.contract_number ?? '',
       cicilanKe: nextUnpaid?.installment_no ?? (selectedSub.paid_installments ?? 0) + 1,
+      tenor: selectedSub.tenor_months ?? 12,
       namaPaket: selectedSub.package_name ?? '',
       nominalTagihan: nextUnpaid?.remaining_principal ?? getMonthly(selectedSub),
+      nominalDenda: nextUnpaid?.net_late_fee_due ?? selectedSub.total_late_fee_due ?? 0,
       jatuhTempo: nextUnpaid?.due_date ?? selectedSub.next_due_date ?? todayWibIso(),
       hariTelat: nextUnpaid?.days_overdue ?? selectedSub.max_days_overdue ?? 0,
       totalTagihan: nextUnpaid?.total_amount_outstanding ?? getMonthly(selectedSub),
       namaKolektor: selectedSub.collector_name ?? '',
       sisaTagihan: selectedSub.total_remaining_principal ?? 0,
+      customVariables: settings?.wa_custom_variables,
     });
   }, [selectedSub, installments, settings]);
 

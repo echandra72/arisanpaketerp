@@ -367,14 +367,19 @@ function AdminKonsumenContent() {
       phone: r.consumer_phone ?? '',
       template,
       namaKonsumen: r.consumer_name ?? '',
+      noKontrak: r.contract_number ?? '',
       cicilanKe: (r.paid_installments ?? 0) + 1,
+      tenor: r.tenor_months ?? 12,
       namaPaket: r.package_name ?? '',
+      periode: periods.find((p) => p.id === r.period_id)?.name ?? '',
       nominalTagihan: monthly,
+      nominalDenda: r.total_late_fee_due ?? 0,
       jatuhTempo: r.next_due_date ?? r.first_due_date ?? todayWibIso(),
       hariTelat: r.max_days_overdue ?? 0,
       totalTagihan: monthly + (r.total_late_fee_due ?? 0),
       namaKolektor: r.collector_name ?? '',
       sisaTagihan: r.total_remaining_principal ?? 0,
+      customVariables: settings?.wa_custom_variables,
     });
   };
 

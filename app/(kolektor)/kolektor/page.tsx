@@ -355,13 +355,18 @@ export default function KolektorHomePage() {
                           phone: inst.consumer_phone,
                           template: tpl,
                           namaKonsumen: inst.consumer_name ?? '',
+                          noKontrak: inst.contract_number ?? '',
                           cicilanKe: inst.installment_no ?? 1,
+                          tenor,
                           namaPaket: inst.package_name ?? '',
                           nominalTagihan: inst.remaining_principal ?? 0,
+                          nominalDenda: inst.net_late_fee_due ?? 0,
                           jatuhTempo: inst.due_date ?? '',
                           hariTelat: overdueDays,
                           totalTagihan: inst.total_amount_outstanding ?? 0,
                           namaKolektor: inst.collector_name ?? reward?.collector_name ?? '',
+                          noHpKolektor: reward?.collector_phone ?? '',
+                          customVariables: settings?.wa_custom_variables,
                         }}
                       />
                     ) : (
