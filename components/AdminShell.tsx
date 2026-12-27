@@ -514,10 +514,14 @@ export function AdminShell({
 
   const handleLogout = async () => {
     setSigningOut(true);
+    try {
+      window.sessionStorage.removeItem('arisan_sa_tenant_id');
+    } catch {
+      // Abaikan bila storage tidak tersedia
+    }
     const supabase = createClient();
     await supabase.auth.signOut();
-    router.replace('/login');
-    router.refresh();
+    window.location.replace('/login');
   };
 
   const visibleNav = React.useMemo(() => {

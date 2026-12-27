@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { Bell, Gift, Home, LogOut, ReceiptText, ShieldAlert, Users } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import {
@@ -72,7 +72,6 @@ export function KolektorShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
   const [signingOut, setSigningOut] = React.useState(false);
   const [notifOpen, setNotifOpen] = React.useState(false);
   const [composeOpen, setComposeOpen] = React.useState(false);
@@ -159,9 +158,8 @@ export function KolektorShell({
     setSigningOut(true);
     const supabase = createClient();
     await supabase.auth.signOut();
-    router.replace('/login');
-    router.refresh();
-  }, [router]);
+    window.location.replace('/login');
+  }, []);
 
   const hideBottomNav = pathname.startsWith('/kolektor/kontrak/baru');
 

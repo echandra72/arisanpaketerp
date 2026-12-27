@@ -39,9 +39,7 @@ export async function updateSession(request: NextRequest) {
   if (!user && !isPublicRoute) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = '/login';
-    if (pathname !== '/') {
-      loginUrl.searchParams.set('next', pathname);
-    }
+    loginUrl.search = '';
     return NextResponse.redirect(loginUrl);
   }
 

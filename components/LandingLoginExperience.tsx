@@ -1,7 +1,6 @@
 'use client';
 
 import * as React from 'react';
-import { useRouter } from 'next/navigation';
 import {
   AlertCircle,
   Calculator,
@@ -131,8 +130,6 @@ export function LandingLoginExperience({
   periodLabel?: string;
   deliveryLabel?: string;
 }) {
-  const router = useRouter();
-
   // Slide-over login & compact modals
   const [loginOpen, setLoginOpen] = React.useState(defaultLoginOpen);
   const [detailPkg, setDetailPkg] = React.useState<PublicCatalogPackage | null>(null);
@@ -283,11 +280,10 @@ export function LandingLoginExperience({
         const target = prof?.role === 'collector' ? '/kolektor' : '/admin/dashboard';
         setAuthSuccess(
           `Akun ${cleanEmail} berhasil diaktifkan! Mengarahkan ke ${
-            prof?.role === 'collector' ? 'Mobile PWA Kolektor' : 'Dashboard Admin'
+            prof?.role === 'collector' ? 'Beranda Kolektor' : 'Dashboard Admin'
           }...`
         );
-        router.replace(target);
-        router.refresh();
+        window.location.replace(target);
         return;
       }
 
@@ -349,11 +345,11 @@ export function LandingLoginExperience({
       const target = profile.role === 'collector' ? '/kolektor' : '/admin/dashboard';
       setAuthSuccess(
         `Berhasil masuk! Mengarahkan otomatis ke ${
-          profile.role === 'collector' ? 'Mobile PWA Kolektor' : 'Dashboard Admin'
+          profile.role === 'collector' ? 'Beranda Kolektor' : 'Dashboard Admin'
         }...`
       );
-      router.replace(target);
-      router.refresh();
+      window.location.replace(target);
+      return;
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Terjadi kesalahan saat masuk.');
     } finally {
