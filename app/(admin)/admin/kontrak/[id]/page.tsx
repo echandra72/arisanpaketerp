@@ -2,21 +2,24 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
-import { ArrowLeft, Ban, CalendarClock, CheckCircle2, HandHeart, Info, Truck } from 'lucide-react';
+import { useParams, useRouter } from 'next/navigation';
+import { ArrowLeft, Ban, CalendarClock, CheckCircle2, HandHeart, History, Info, PlusCircle, Truck } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import {
+  fetchArisanPeriods,
   fetchFeeWaiversBySubscription,
   fetchInstallmentAgingBySubscription,
   fetchPayments,
   fetchRescheduleLogsBySubscription,
   fetchSubscriptionItemsAdmin,
   fetchSubscriptionOverviewById,
+  fetchSubscriptionsByConsumer,
 } from '@/lib/queries';
 import { cancelSubscriptionRpc, waiveInstallmentLateFeeRpc } from '@/lib/rpc';
 import { rupiah, tanggalJamWIB, tanggalWIB } from '@/lib/format';
-import { FULFILLMENT_STATUS_LABELS, PAYMENT_METHOD_LABELS } from '@/lib/constants';
+import { FULFILLMENT_STATUS_LABELS, PAYMENT_METHOD_LABELS, SUBSCRIPTION_STATUS_LABELS } from '@/lib/constants';
 import type {
+  ArisanPeriod,
   FulfillmentStatus,
   InstallmentFeeWaiver,
   InstallmentRescheduleLog,
@@ -69,12 +72,15 @@ import { useSupabaseRealtime } from '@/lib/useRealtime';
  */
 export default function AdminKontrakDetailPage() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
   const subscriptionId = params.id;
   const toast = useToast();
 
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [sub, setSub] = React.useState<VSubscriptionOverview | null>(null);
+  const [siblingContracts, setSiblingContracts] = React.useState<VSubscriptionOverview[]>([]);
+  const [periods, setPeriods] = React.useState<ArisanPeriod[]>([]);
   const [items, setItems] = React.useState<SubscriptionItem[]>([]);
   const [installments, setInstallments] = React.useState<VInstallmentAging[]>([]);
   const [waivers, setWaivers] = React.useState<InstallmentFeeWaiver[]>([]);
@@ -108,13 +114,14 @@ export default function AdminKontrakDetailPage() {
     }
     try {
       const supabase = createClient();
-      const [subData, itemList, instList, waiverList, rescheduleList, payList] = await Promise.all([
+      const [subData, itemList, instList, waiverList, rescheduleList, payList, perList] = await Promise.all([
         fetchSubscriptionOverviewById(supabase, subscriptionId),
         fetchSubscriptionItemsAdmin(supabase, subscriptionId),
         fetchInstallmentAgingBySubscription(supabase, subscriptionId),
         fetchFeeWaiversBySubscription(supabase, subscriptionId),
         fetchRescheduleLogsBySubscription(supabase, subscriptionId),
         fetchPayments(supabase, { subscriptionId }),
+        fetchArisanPeriods(supabase),
       ]);
       setSub(subData);
       if (subData?.fulfillment_status) setFulfillment(subData.fulfillment_status);
@@ -123,6 +130,14 @@ export default function AdminKontrakDetailPage() {
       setWaivers(waiverList);
       setRescheduleLogs(rescheduleList);
       setPayments(payList);
+      setPeriods(perList);
+
+      if (subData?.consumer_id) {
+        const siblings = await fetchSubscriptionsByConsumer(supabase, subData.consumer_id);
+        setSiblingContracts(siblings);
+      } else {
+        setSiblingContracts([]);
+      }
     } catch (err) {
       if (!silent) setError(err instanceof Error ? err.message : 'Gagal memuat detail kontrak.');
     } finally {
@@ -231,6 +246,7 @@ export default function AdminKontrakDetailPage() {
 
   const totalLockedHpp = items.reduce((s, it) => s + (it.locked_subtotal_cost ?? 0), 0);
   const totalLockedSell = items.reduce((s, it) => s + (it.locked_subtotal_sell ?? 0), 0);
+  const periodNameMap = new Map(periods.map((p) => [p.id, p.name]));
 
   return (
     <div className="space-y-6">
@@ -266,6 +282,102 @@ export default function AdminKontrakDetailPage() {
               Batalkan Kontrak
             </Button>
           )}
+        </div>
+      </div>
+
+      {/* Switcher Riwayat Kontrak Konsumen Ini */}
+      <div className="rounded-2xl border border-blue-200/80 bg-blue-50/50 px-4 py-3 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-bold text-blue-950">
+            <History className="h-4 w-4 text-blue-600 shrink-0" />
+            <span>
+              Riwayat Kontrak {sub.consumer_name} ({siblingContracts.length || 1} Kontrak)
+            </span>
+            {siblingContracts.length > 1 && (
+              <span className="font-normal text-blue-800/80 hidden sm:inline">
+                — klik nomor kontrak untuk berpindah antara kontrak aktif &amp; riwayat sebelumnya
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            {siblingContracts.length > 5 && (
+              <select
+                value={sub.subscription_id ?? ''}
+                onChange={(e) => {
+                  if (e.target.value && e.target.value !== sub.subscription_id) {
+                    router.push(`/admin/kontrak/${e.target.value}`);
+                  }
+                }}
+                aria-label="Pilih Kontrak Konsumen"
+                className="h-8 rounded-lg border border-blue-200 bg-white px-2.5 text-xs font-semibold text-slate-800 focus:border-blue-500 focus:outline-none"
+              >
+                {siblingContracts.map((c) => {
+                  const st = c.subscription_status
+                    ? SUBSCRIPTION_STATUS_LABELS[c.subscription_status]
+                    : '-';
+                  const per = c.period_id ? periodNameMap.get(c.period_id) : undefined;
+                  return (
+                    <option key={c.subscription_id} value={c.subscription_id ?? ''}>
+                      {c.contract_number} • {c.package_name} ({st})
+                      {per ? ` — ${per}` : ''}
+                    </option>
+                  );
+                })}
+              </select>
+            )}
+            <Link
+              href={`/admin/konsumen?q=${encodeURIComponent(sub.consumer_name ?? '')}`}
+              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100/70 transition-colors"
+            >
+              <PlusCircle className="h-3.5 w-3.5" />
+              Kelola / Kontrak Baru
+            </Link>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {(siblingContracts.length > 0 ? siblingContracts : [sub]).map((c) => {
+            const isCurrent = c.subscription_id === sub.subscription_id;
+            const st = c.subscription_status;
+            const stLabel = st ? SUBSCRIPTION_STATUS_LABELS[st] : '-';
+            const perName = c.period_id ? periodNameMap.get(c.period_id) : null;
+            const statusPillClass = isCurrent
+              ? 'bg-white/20 text-white'
+              : st === 'completed'
+                ? 'bg-emerald-100 text-emerald-800'
+                : st === 'cancelled'
+                  ? 'bg-rose-100 text-rose-700'
+                  : 'bg-blue-100 text-blue-800';
+
+            return (
+              <Link
+                key={c.subscription_id ?? c.contract_number}
+                href={`/admin/kontrak/${c.subscription_id}`}
+                className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs transition-all ${
+                  isCurrent
+                    ? 'border-blue-600 bg-blue-600 text-white shadow-xs font-semibold'
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-blue-400 hover:bg-blue-50/70 font-medium'
+                }`}
+              >
+                <span className="font-mono font-bold">{c.contract_number}</span>
+                <span className={isCurrent ? 'text-blue-100' : 'text-slate-400'}>•</span>
+                <span className="truncate max-w-[160px]">{c.package_name}</span>
+                {perName && (
+                  <span
+                    className={`hidden md:inline text-[10.5px] ${
+                      isCurrent ? 'text-blue-100' : 'text-slate-500'
+                    }`}
+                  >
+                    ({perName})
+                  </span>
+                )}
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${statusPillClass}`}>
+                  {stLabel}
+                </span>
+              </Link>
+            );
+          })}
         </div>
       </div>
 

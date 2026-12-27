@@ -66,6 +66,20 @@ export async function fetchSubscriptionOverviewById(
   return data;
 }
 
+export async function fetchSubscriptionsByConsumer(
+  supabase: SupabaseClient<Database>,
+  consumerId: string
+): Promise<VSubscriptionOverview[]> {
+  const { data, error } = await supabase
+    .from('v_subscription_overview')
+    .select('*')
+    .eq('consumer_id', consumerId)
+    .order('start_date', { ascending: false })
+    .order('contract_number', { ascending: false });
+  if (error) throw new Error(`Gagal memuat riwayat kontrak konsumen: ${error.message}`);
+  return data ?? [];
+}
+
 export async function fetchInstallmentAgingBySubscription(
   supabase: SupabaseClient<Database>,
   subscriptionId: string
