@@ -17,6 +17,7 @@ export interface ConfirmDialogProps {
   loading?: boolean;
   children?: React.ReactNode;
   confirmDisabled?: boolean;
+  headerTone?: 'default' | 'primary';
 }
 
 export function ConfirmDialog({
@@ -31,12 +32,14 @@ export function ConfirmDialog({
   loading = false,
   children,
   confirmDisabled = false,
+  headerTone = 'default',
 }: ConfirmDialogProps) {
   return (
     <Modal
       open={open}
       onClose={loading ? () => {} : onClose}
       title={title}
+      headerTone={headerTone}
       maxWidth="md"
       footer={
         <>

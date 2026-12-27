@@ -954,7 +954,7 @@ function AdminCicilanContent() {
         }
       >
         <form id="form-manual-payment" onSubmit={handleManualPayment} className="space-y-4">
-          <MoneyInput label="Nominal Setoran" value={payAmount} onChange={setPayAmount} required />
+          <MoneyInput label="Nominal Setoran" tone="tinted" value={payAmount} onChange={setPayAmount} required />
           <Select
             label="Metode Pembayaran"
             tone="tinted"
@@ -1009,6 +1009,7 @@ function AdminCicilanContent() {
       <Modal
         open={waiveModalOpen}
         onClose={() => !waiveSaving && setWaiveModalOpen(false)}
+        headerTone="primary"
         title="Beri Keringanan / Hapus Denda"
         subtitle="Dicatat ke audit log installment_fee_waivers melalui RPC resmi."
         maxWidth="md"
@@ -1031,6 +1032,7 @@ function AdminCicilanContent() {
         <form id="form-waive-fee" onSubmit={handleWaiveFee} className="space-y-4">
           <Select
             label="Pilih Cicilan Berdenda"
+            tone="tinted"
             required
             value={waiveInstId}
             onChange={(e) => {
@@ -1046,12 +1048,14 @@ function AdminCicilanContent() {
           />
           <MoneyInput
             label="Nominal Denda yang Dibebaskan"
+            tone="tinted"
             value={waiveAmount}
             onChange={setWaiveAmount}
             required
           />
           <Textarea
             label="Alasan Keringanan (Wajib)"
+            tone="tinted"
             required
             rows={3}
             placeholder="Contoh: Konsumen mengalami musibah, disetujui bebas denda 100%"

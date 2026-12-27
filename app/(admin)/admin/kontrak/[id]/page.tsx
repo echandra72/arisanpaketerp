@@ -604,6 +604,7 @@ export default function AdminKontrakDetailPage() {
         onClose={() => setWaiveTarget(null)}
         onConfirm={handleWaive}
         loading={actionLoading}
+        headerTone="primary"
         title="Berikan Keringanan / Pembebasan Denda"
         confirmLabel="Simpan Keringanan"
         confirmDisabled={waiveAmount <= 0 || !waiveReason.trim()}
@@ -620,6 +621,7 @@ export default function AdminKontrakDetailPage() {
         <div className="space-y-3">
           <MoneyInput
             label="Nominal Denda Dibebaskan"
+            tone="tinted"
             value={waiveAmount}
             onChange={setWaiveAmount}
             max={waiveTarget?.net_late_fee_due ?? 0}
@@ -627,6 +629,7 @@ export default function AdminKontrakDetailPage() {
           />
           <Textarea
             label="Alasan Keringanan Denda"
+            tone="tinted"
             required
             rows={2}
             placeholder="Contoh: Konsumen terkena musibah / disetujui Owner"
