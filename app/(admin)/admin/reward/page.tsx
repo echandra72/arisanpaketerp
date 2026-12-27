@@ -1,21 +1,23 @@
 'use client';
 
 import * as React from 'react';
-import { Award, Banknote, Check, CheckCircle2, Clock, Eye, Send, Wallet, XCircle } from 'lucide-react';
+import { Award, Banknote, Check, CheckCircle2, Clock, Eye, Search, Send, Wallet, XCircle } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import {
   fetchCollectorRewardSummaries,
   fetchRewardEntries,
   fetchRewardPayouts,
+  fetchSubscriptionOverviews,
 } from '@/lib/queries';
 import { processRewardPayoutRpc } from '@/lib/rpc';
 import { getSignedProofUrl, uploadProofFile } from '@/lib/storage';
-import { rupiah, tanggalJamWIB } from '@/lib/format';
+import { persenDariRasio, rupiah, tanggalJamWIB } from '@/lib/format';
 import { REWARD_ENTRY_TYPE_LABELS } from '@/lib/constants';
 import type {
   CollectorRewardEntry,
   RewardPayout,
   VCollectorRewardSummary,
+  VSubscriptionOverview,
 } from '@/lib/types';
 import {
   Badge,
@@ -57,7 +59,11 @@ export default function AdminRewardPage() {
   const [summaries, setSummaries] = React.useState<VCollectorRewardSummary[]>([]);
   const [payouts, setPayouts] = React.useState<RewardPayout[]>([]);
   const [entries, setEntries] = React.useState<CollectorRewardEntry[]>([]);
-  const [tab, setTab] = React.useState('payouts');
+  const [subscriptions, setSubscriptions] = React.useState<VSubscriptionOverview[]>([]);
+  const [tab, setTab] = React.useState('ledger');
+  const didInitTabRef = React.useRef(false);
+  const [ledgerSearch, setLedgerSearch] = React.useState('');
+  const [ledgerTypeFilter, setLedgerTypeFilter] = React.useState<'all' | 'credit' | 'debit' | 'reversal'>('all');
 
   // Action states
   const [approveTarget, setApproveTarget] = React.useState<RewardPayout | null>(null);
@@ -79,14 +85,26 @@ export default function AdminRewardPage() {
     }
     try {
       const supabase = createClient();
-      const [sumList, poList, entList] = await Promise.all([
+      const [sumList, poList, entList, subList] = await Promise.all([
         fetchCollectorRewardSummaries(supabase),
         fetchRewardPayouts(supabase),
         fetchRewardEntries(supabase),
+        fetchSubscriptionOverviews(supabase),
       ]);
       setSummaries(sumList);
       setPayouts(poList);
       setEntries(entList);
+      setSubscriptions(subList);
+
+      // Saat pertama kali dibuka: jika ada antrian pencairan aktif tampilkan tab Pencairan,
+      // jika tidak ada antrian pencairan langsung buka tab Ledger Mutasi Reward agar komisi setoran langsung terlihat.
+      if (!didInitTabRef.current) {
+        didInitTabRef.current = true;
+        const hasOpenPayouts = poList.some(
+          (p) => p.status === 'requested' || p.status === 'approved'
+        );
+        setTab(hasOpenPayouts ? 'payouts' : 'ledger');
+      }
     } catch (err) {
       if (!silent) setError(err instanceof Error ? err.message : 'Gagal memuat data reward & pencairan.');
     } finally {
@@ -99,11 +117,19 @@ export default function AdminRewardPage() {
   }, [load]);
 
   useSupabaseRealtime(
-    ['reward_payouts', 'collector_reward_entries', 'payments', 'collectors'],
+    ['reward_payouts', 'collector_reward_entries', 'payments', 'collectors', 'subscriptions'],
     () => {
       void load(true);
     }
   );
+
+  const colMap = React.useMemo(() => {
+    const m = new Map<string, VCollectorRewardSummary>();
+    for (const s of summaries) {
+      if (s.collector_id) m.set(s.collector_id, s);
+    }
+    return m;
+  }, [summaries]);
 
   const colNameMap = React.useMemo(() => {
     const m = new Map<string, string>();
@@ -112,6 +138,14 @@ export default function AdminRewardPage() {
     }
     return m;
   }, [summaries]);
+
+  const subMap = React.useMemo(() => {
+    const m = new Map<string, VSubscriptionOverview>();
+    for (const s of subscriptions) {
+      if (s.subscription_id) m.set(s.subscription_id, s);
+    }
+    return m;
+  }, [subscriptions]);
 
   const handleApprove = async () => {
     if (!approveTarget) return;
@@ -303,6 +337,153 @@ export default function AdminRewardPage() {
   const scopedEntries = React.useMemo(
     () => (selectedTenantId ? entries.filter((e) => e.tenant_id === selectedTenantId) : entries),
     [entries, selectedTenantId]
+  );
+
+  const filteredEntries = React.useMemo(() => {
+    const q = ledgerSearch.trim().toLowerCase();
+    return scopedEntries.filter((e) => {
+      if (ledgerTypeFilter !== 'all' && e.entry_type !== ledgerTypeFilter) return false;
+      if (!q) return true;
+      const sub = e.subscription_id ? subMap.get(e.subscription_id) : undefined;
+      const colName = colNameMap.get(e.collector_id) ?? '';
+      const hay = [
+        sub?.consumer_name ?? '',
+        sub?.contract_number ?? '',
+        sub?.package_name ?? '',
+        colName,
+        e.notes ?? '',
+      ]
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [scopedEntries, ledgerSearch, ledgerTypeFilter, subMap, colNameMap]);
+
+  const ledgerColumns: ColumnDef<CollectorRewardEntry>[] = React.useMemo(
+    () => [
+      {
+        key: 'time',
+        header: 'Waktu (WIB)',
+        sortable: true,
+        sortValue: (e) => e.created_at,
+        render: (e) => (
+          <span className="text-xs text-slate-600 whitespace-nowrap">
+            {tanggalJamWIB(e.created_at)}
+          </span>
+        ),
+      },
+      {
+        key: 'collector',
+        header: 'Kolektor',
+        sortable: true,
+        sortValue: (e) => colNameMap.get(e.collector_id) ?? '',
+        render: (e) => {
+          const col = colMap.get(e.collector_id);
+          return (
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-slate-900 truncate">
+                {col?.collector_name ?? e.collector_id.slice(0, 8)}
+              </p>
+              <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                {col?.collector_code && (
+                  <span className="font-mono text-[10.5px] text-slate-500">
+                    {col.collector_code}
+                  </span>
+                )}
+                {isSuperAdmin && <TenantBadge tenantId={e.tenant_id} />}
+              </div>
+            </div>
+          );
+        },
+      },
+      {
+        key: 'consumer',
+        header: 'Konsumen & Kontrak',
+        sortable: true,
+        sortValue: (e) =>
+          (e.subscription_id ? subMap.get(e.subscription_id)?.consumer_name : '') ?? '',
+        render: (e) => {
+          const sub = e.subscription_id ? subMap.get(e.subscription_id) : undefined;
+          if (!sub) {
+            return <span className="text-xs text-slate-400">— (Pencairan / Penyesuaian)</span>;
+          }
+          return (
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-slate-900 truncate">
+                {sub.consumer_name ?? '-'}
+              </p>
+              <p className="text-[11px] text-slate-500 truncate">
+                <span className="font-mono text-blue-700">{sub.contract_number}</span>
+                {sub.package_name ? ` • ${sub.package_name}` : ''}
+              </p>
+            </div>
+          );
+        },
+      },
+      {
+        key: 'type',
+        header: 'Jenis & Keterangan',
+        render: (e) => (
+          <div className="min-w-0 space-y-1">
+            <Badge
+              tone={
+                e.entry_type === 'credit'
+                  ? 'success'
+                  : e.entry_type === 'debit'
+                    ? 'info'
+                    : 'danger'
+              }
+            >
+              {REWARD_ENTRY_TYPE_LABELS[e.entry_type]}
+            </Badge>
+            <p className="text-[11px] text-slate-600 line-clamp-2">{e.notes || '-'}</p>
+          </div>
+        ),
+      },
+      {
+        key: 'base',
+        header: 'Setoran Dasar & Tarif',
+        align: 'right',
+        sortable: true,
+        sortValue: (e) => e.base_amount,
+        render: (e) => {
+          if (!e.base_amount || e.base_amount <= 0) {
+            return <span className="text-xs text-slate-400">—</span>;
+          }
+          const rateNum = Number(e.reward_rate_applied ?? 0);
+          return (
+            <div className="text-right">
+              <p className="font-mono text-xs font-semibold text-slate-800 tabular-nums">
+                {rupiah(e.base_amount)}
+              </p>
+              {rateNum > 0 && (
+                <span className="inline-block rounded bg-violet-50 px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-violet-700">
+                  Tarif {persenDariRasio(rateNum)}
+                </span>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        key: 'amount',
+        header: 'Mutasi Reward',
+        align: 'right',
+        sortable: true,
+        sortValue: (e) => e.amount,
+        render: (e) => (
+          <span
+            className={`font-mono text-xs font-bold tabular-nums whitespace-nowrap ${
+              e.amount >= 0 ? 'text-emerald-700' : 'text-rose-600'
+            }`}
+          >
+            {e.amount > 0 ? '+' : ''}
+            {rupiah(e.amount)}
+          </span>
+        ),
+      },
+    ],
+    [colMap, colNameMap, subMap, isSuperAdmin]
   );
 
   const totalCredited = scopedSummaries.reduce((s, r) => s + (r.total_credited_reward ?? 0), 0);
@@ -504,8 +685,8 @@ export default function AdminRewardPage() {
         value={tab}
         onChange={setTab}
         tabs={[
+          { value: 'ledger', label: 'Ledger Mutasi Reward (Setoran & Pencairan)', count: scopedEntries.length },
           { value: 'payouts', label: 'Antrian & Riwayat Pencairan', count: scopedPayouts.length },
-          { value: 'ledger', label: 'Ledger Mutasi Reward (Immutable)', count: scopedEntries.length },
         ]}
       />
 
@@ -518,65 +699,59 @@ export default function AdminRewardPage() {
               rowKey={(p) => p.id}
               loading={loading}
               emptyTitle="Belum ada pengajuan pencairan reward"
+              emptyDescription="Pengajuan akan muncul di sini saat kolektor menekan Ajukan Pencairan Reward dari Mobile Kolektor."
             />
           </CardBody>
         </Card>
       ) : (
         <Card>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: 'all', label: `Semua (${scopedEntries.length})` },
+                  { id: 'credit', label: 'Kredit Setoran' },
+                  { id: 'debit', label: 'Debit Pencairan' },
+                  { id: 'reversal', label: 'Reversal' },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setLedgerTypeFilter(f.id)}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    ledgerTypeFilter === f.id
+                      ? 'bg-blue-600 text-white shadow-2xs'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative w-full sm:w-72">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={ledgerSearch}
+                onChange={(e) => setLedgerSearch(e.target.value)}
+                placeholder="Cari konsumen, no. kontrak, kolektor..."
+                className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none"
+              />
+            </div>
+          </div>
+
           <CardBody className="p-0">
-            <Table>
-              <Thead>
-                <Tr>
-                  <Th>Waktu (WIB)</Th>
-                  <Th>Kolektor</Th>
-                  <Th>Jenis</Th>
-                  <Th>Keterangan</Th>
-                  <Th align="right">Mutasi</Th>
-                </Tr>
-              </Thead>
-              <Tbody>
-                {scopedEntries.length === 0 ? (
-                  <Tr>
-                    <Td colSpan={5} align="center" className="py-8 text-xs text-slate-500">
-                      Belum ada mutasi ledger reward.
-                    </Td>
-                  </Tr>
-                ) : (
-                  scopedEntries.map((e) => (
-                    <Tr key={e.id}>
-                      <Td className="text-xs whitespace-nowrap">{tanggalJamWIB(e.created_at)}</Td>
-                      <Td className="text-xs font-semibold">
-                        {colNameMap.get(e.collector_id) ?? e.collector_id.slice(0, 8)}
-                      </Td>
-                      <Td>
-                        <Badge
-                          tone={
-                            e.entry_type === 'credit'
-                              ? 'success'
-                              : e.entry_type === 'debit'
-                                ? 'info'
-                                : 'danger'
-                          }
-                        >
-                          {REWARD_ENTRY_TYPE_LABELS[e.entry_type]}
-                        </Badge>
-                      </Td>
-                      <Td className="text-xs text-slate-600">{e.notes || '-'}</Td>
-                      <Td align="right">
-                        <span
-                          className={`font-mono font-bold ${
-                            e.amount >= 0 ? 'text-emerald-700' : 'text-rose-600'
-                          }`}
-                        >
-                          {e.amount > 0 ? '+' : ''}
-                          {rupiah(e.amount)}
-                        </span>
-                      </Td>
-                    </Tr>
-                  ))
-                )}
-              </Tbody>
-            </Table>
+            <DataTable
+              data={filteredEntries}
+              columns={ledgerColumns}
+              rowKey={(e) => e.id}
+              loading={loading}
+              initialSort={{ key: 'time', dir: 'desc' }}
+              emptyTitle="Belum ada mutasi ledger reward"
+              emptyDescription="Komisi akan tercatat otomatis di sini setiap kali setoran konsumen diverifikasi."
+            />
           </CardBody>
         </Card>
       )}
