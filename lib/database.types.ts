@@ -1442,8 +1442,10 @@ export type Database = {
           created_at: string
           custom_role_id: string | null
           email: string
+          expires_at: string
           full_name: string
           id: string
+          invite_token: string
           invited_by: string | null
           menu_permissions: Json | null
           phone: string | null
@@ -1458,8 +1460,10 @@ export type Database = {
           created_at?: string
           custom_role_id?: string | null
           email: string
+          expires_at?: string
           full_name: string
           id?: string
+          invite_token?: string
           invited_by?: string | null
           menu_permissions?: Json | null
           phone?: string | null
@@ -1473,8 +1477,10 @@ export type Database = {
           created_at?: string
           custom_role_id?: string | null
           email?: string
+          expires_at?: string
           full_name?: string
           id?: string
+          invite_token?: string
           invited_by?: string | null
           menu_permissions?: Json | null
           phone?: string | null
@@ -2639,6 +2645,31 @@ export type Database = {
         Args: { p_as_of_date?: string }
         Returns: number
       }
+      rpc_activate_invitation_with_token: {
+        Args: { p_email: string; p_password: string; p_token: string }
+        Returns: Json
+      }
+      rpc_admin_activate_invitation: {
+        Args: { p_invitation_id: string; p_password: string }
+        Returns: Json
+      }
+      rpc_admin_create_user: {
+        Args: {
+          p_collector_id?: string
+          p_custom_role_id?: string
+          p_email: string
+          p_full_name: string
+          p_menu_permissions?: Json
+          p_password: string
+          p_phone?: string
+          p_tenant_id: string
+        }
+        Returns: Json
+      }
+      rpc_admin_reset_user_password: {
+        Args: { p_new_password: string; p_user_id: string }
+        Returns: Json
+      }
       rpc_cancel_subscription: {
         Args: {
           p_reason: string
@@ -2695,6 +2726,10 @@ export type Database = {
           p_notes?: string
           p_subscription_ids: string[]
         }
+        Returns: Json
+      }
+      rpc_preview_invitation: {
+        Args: { p_email: string; p_token: string }
         Returns: Json
       }
       rpc_process_reward_payout: {

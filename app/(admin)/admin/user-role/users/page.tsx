@@ -4,10 +4,17 @@ import * as React from 'react';
 import Link from 'next/link';
 import {
   Building2,
+  Check,
+  Copy,
   Edit3,
+  Eye,
+  EyeOff,
   KeyRound,
+  Link2,
   MailPlus,
+  MessageCircle,
   Power,
+  RefreshCw,
   Search,
   Shield,
   ShieldCheck,
@@ -15,6 +22,7 @@ import {
   Trash2,
   UserCheck,
   UserCog,
+  UserPlus,
   Users,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
@@ -25,6 +33,11 @@ import {
   fetchProfiles,
   fetchTenants,
 } from '@/lib/queries';
+import {
+  adminActivateInvitationRpc,
+  adminCreateUserRpc,
+  adminResetUserPasswordRpc,
+} from '@/lib/rpc';
 import {
   defaultPermissionsForBaseRole,
   parsePermissionMatrix,
@@ -37,6 +50,7 @@ import {
 } from '@/lib/permissions';
 import { USER_ROLE_LABELS } from '@/lib/constants';
 import { tanggalJamWIB } from '@/lib/format';
+import { normalizePhoneIndonesia } from '@/lib/wa';
 import type {
   AppRole,
   Collector,
@@ -78,6 +92,31 @@ function hasCustomOverride(raw: Json | null | undefined): boolean {
   return Boolean(
     raw && typeof raw === 'object' && !Array.isArray(raw) && Object.keys(raw).length > 0
   );
+}
+
+function generateStrongPassword(): string {
+  const num = Math.floor(1000 + Math.random() * 9000);
+  const words = ['Arisan', 'Paket', 'Berkah', 'Mitra', 'Ceria', 'Prima'];
+  const w = words[Math.floor(Math.random() * words.length)];
+  return `${w}#${num}!`;
+}
+
+function getAppOrigin(): string {
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return window.location.origin;
+  }
+  return 'https://arisanpaketerp.vercel.app';
+}
+
+interface ShareAccessInfo {
+  mode: 'direct' | 'invite' | 'reset';
+  fullName: string;
+  email: string;
+  phone: string | null;
+  tenantName: string;
+  roleName: string;
+  password?: string;
+  activationUrl?: string;
 }
 
 /**
@@ -129,9 +168,12 @@ export default function AdminManajemenUserPage() {
   const [editActive, setEditActive] = React.useState(true);
   const [editSaving, setEditSaving] = React.useState(false);
 
-  // Modal 3: Tambah / Undang User Baru
+  // Modal 3: Tambah / Undang User Baru (Opsi 1: Buat Langsung + Sandi | Opsi 2: Link Aktivasi WA)
   const [invModalOpen, setInvModalOpen] = React.useState(false);
+  const [createMode, setCreateMode] = React.useState<'direct' | 'invite'>('direct');
   const [invEmail, setInvEmail] = React.useState('');
+  const [invPassword, setInvPassword] = React.useState('');
+  const [showInvPassword, setShowInvPassword] = React.useState(true);
   const [invName, setInvName] = React.useState('');
   const [invPhone, setInvPhone] = React.useState('');
   const [invTenantId, setInvTenantId] = React.useState('');
@@ -142,6 +184,19 @@ export default function AdminManajemenUserPage() {
     defaultPermissionsForBaseRole('admin')
   );
   const [invSaving, setInvSaving] = React.useState(false);
+
+  // Modal 4: Aktifkan Undangan Pending (+ Buat Sandi) atau Reset Sandi User Aktif
+  const [pwModalTarget, setPwModalTarget] = React.useState<
+    | { kind: 'activate_inv'; inv: ProfileInvitation }
+    | { kind: 'reset_user'; user: Profile }
+    | null
+  >(null);
+  const [pwInput, setPwInput] = React.useState('');
+  const [pwSaving, setPwSaving] = React.useState(false);
+
+  // Modal 5: Bagikan Info Login / Link Aktivasi via WhatsApp 1-Klik
+  const [shareInfo, setShareInfo] = React.useState<ShareAccessInfo | null>(null);
+  const [copiedShare, setCopiedShare] = React.useState(false);
 
   // Delete invitation confirmation
   const [deleteInvTarget, setDeleteInvTarget] = React.useState<ProfileInvitation | null>(null);
@@ -420,7 +475,10 @@ export default function AdminManajemenUserPage() {
     const assignable = getAssignableRolesForTenant(defaultTid);
     const defaultRole = assignable.find((r) => r.code === 'ADMIN_TENANT') ?? assignable[0] ?? null;
 
+    setCreateMode('direct');
     setInvEmail('');
+    setInvPassword(generateStrongPassword());
+    setShowInvPassword(true);
     setInvName('');
     setInvPhone('');
     setInvTenantId(defaultTid);
@@ -436,6 +494,39 @@ export default function AdminManajemenUserPage() {
         : defaultPermissionsForBaseRole('admin')
     );
     setInvModalOpen(true);
+  };
+
+  const buildActivationLink = (emailAddr: string, token: string) =>
+    `${getAppOrigin()}/login?aktivasi=${encodeURIComponent(emailAddr.trim().toLowerCase())}&token=${encodeURIComponent(token)}`;
+
+  const buildShareMessageText = (info: ShareAccessInfo) => {
+    const loginUrl = `${getAppOrigin()}/login`;
+    if (info.mode === 'invite' && info.activationUrl) {
+      return `Halo ${info.fullName},\nAnda diundang bergabung ke *Arisan Paket ERP* (${info.tenantName}) sebagai *${info.roleName}*.\n\nSilakan klik tautan berikut untuk membuat kata sandi dan mengaktifkan akun Anda:\n${info.activationUrl}\n\nEmail akun: ${info.email}\n(Tautan berlaku 14 hari & hanya untuk 1x aktivasi).`;
+    }
+    if (info.mode === 'reset') {
+      return `Halo ${info.fullName},\nKata sandi akun *Arisan Paket ERP* (${info.tenantName}) Anda telah diperbarui oleh Admin:\n\n• URL Login: ${loginUrl}\n• Email: ${info.email}\n• Kata Sandi Baru: ${info.password}\n\nSilakan klik tombol "Masuk Akun" di kanan atas untuk login.`;
+    }
+    return `Halo ${info.fullName},\nAkun *Arisan Paket ERP* (${info.tenantName}) Anda sebagai *${info.roleName}* sudah AKTIF dan siap digunakan:\n\n• URL Login: ${loginUrl}\n• Email: ${info.email}\n• Kata Sandi: ${info.password}\n\nSilakan klik tombol "Masuk Akun" di kanan atas halaman untuk login.`;
+  };
+
+  const buildShareWaHref = (info: ShareAccessInfo) => {
+    const msg = buildShareMessageText(info);
+    const phoneDigits = normalizePhoneIndonesia(info.phone ?? '');
+    return phoneDigits
+      ? `https://wa.me/${phoneDigits}?text=${encodeURIComponent(msg)}`
+      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  };
+
+  const copyShareText = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedShare(true);
+      toast.success('Disalin ke clipboard!');
+      window.setTimeout(() => setCopiedShare(false), 2000);
+    } catch {
+      toast.error('Gagal menyalin otomatis', 'Silakan blok dan salin teks secara manual.');
+    }
   };
 
   const selectedInvRole = invRoleId ? roleMap.get(invRoleId) ?? null : null;
@@ -465,6 +556,10 @@ export default function AdminManajemenUserPage() {
       toast.error('Kolektor wajib dipilih', 'Role Level Kolektor wajib ditautkan ke data kolektor.');
       return;
     }
+    if (createMode === 'direct' && invPassword.length < 8) {
+      toast.error('Kata sandi minimal 8 karakter');
+      return;
+    }
 
     setInvSaving(true);
     try {
@@ -472,30 +567,141 @@ export default function AdminManajemenUserPage() {
       const customPerms = invUseCustomCrud
         ? (serializePermissionsForLevel(invMatrix, invLevel, false) as unknown as Json)
         : null;
+      const cleanEmail = invEmail.trim().toLowerCase();
+      const tName = tenantMap.get(invTenantId)?.name ?? 'Tenant';
 
-      const { error: insErr } = await supabase.from('profile_invitations').insert({
-        tenant_id: invTenantId,
-        email: invEmail.trim().toLowerCase(),
-        role: targetRole.base_role,
-        custom_role_id: targetRole.id,
-        menu_permissions: customPerms,
-        collector_id: targetRole.level === 'collector' ? invCollectorId : null,
-        full_name: invName.trim(),
-        phone: invPhone.trim() || null,
-      });
-      if (insErr) throw new Error(insErr.message);
+      if (createMode === 'direct') {
+        // OPSI 1: Buat akun aktif langsung + kata sandi
+        await adminCreateUserRpc(supabase, {
+          p_tenant_id: invTenantId,
+          p_email: cleanEmail,
+          p_password: invPassword,
+          p_full_name: invName.trim(),
+          p_phone: invPhone.trim() || undefined,
+          p_custom_role_id: targetRole.id,
+          p_collector_id: targetRole.level === 'collector' ? invCollectorId : null,
+          p_menu_permissions: customPerms,
+        });
 
-      toast.success(
-        'Undangan user berhasil dibuat',
-        `Saat ${invEmail.trim().toLowerCase()} login/terdaftar di Supabase Auth, Role "${targetRole.name}" & matriks CRUD langsung aktif otomatis.`
-      );
-      setInvModalOpen(false);
-      setTab('invitations');
-      await load(true);
+        toast.success(
+          'Akun user langsung AKTIF!',
+          `${cleanEmail} sudah bisa login sekarang. Kirim info login lewat tombol WhatsApp.`
+        );
+        setInvModalOpen(false);
+        setTab('users');
+        setShareInfo({
+          mode: 'direct',
+          fullName: invName.trim(),
+          email: cleanEmail,
+          phone: invPhone.trim() || null,
+          tenantName: tName,
+          roleName: targetRole.name,
+          password: invPassword,
+        });
+        await load(true);
+      } else {
+        // OPSI 2: Simpan undangan + dapatkan invite_token untuk link aktivasi WA
+        const { data: createdInv, error: insErr } = await supabase
+          .from('profile_invitations')
+          .insert({
+            tenant_id: invTenantId,
+            email: cleanEmail,
+            role: targetRole.base_role,
+            custom_role_id: targetRole.id,
+            menu_permissions: customPerms,
+            collector_id: targetRole.level === 'collector' ? invCollectorId : null,
+            full_name: invName.trim(),
+            phone: invPhone.trim() || null,
+          })
+          .select('invite_token')
+          .single();
+        if (insErr || !createdInv) throw new Error(insErr?.message ?? 'Gagal membuat undangan.');
+
+        const actLink = buildActivationLink(cleanEmail, createdInv.invite_token);
+        toast.success(
+          'Tautan aktivasi undangan dibuat!',
+          `Kirim link aktivasi ke ${invPhone.trim() || cleanEmail} agar user menentukan sandinya sendiri.`
+        );
+        setInvModalOpen(false);
+        setTab('invitations');
+        setShareInfo({
+          mode: 'invite',
+          fullName: invName.trim(),
+          email: cleanEmail,
+          phone: invPhone.trim() || null,
+          tenantName: tName,
+          roleName: targetRole.name,
+          activationUrl: actLink,
+        });
+        await load(true);
+      }
     } catch (err) {
-      toast.error('Gagal membuat undangan user', err instanceof Error ? err.message : 'Terjadi kesalahan.');
+      toast.error('Gagal memproses user baru', err instanceof Error ? err.message : 'Terjadi kesalahan.');
     } finally {
       setInvSaving(false);
+    }
+  };
+
+  const handleSubmitPasswordModal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pwModalTarget) return;
+    if (pwInput.length < 8) {
+      toast.error('Kata sandi minimal 8 karakter');
+      return;
+    }
+
+    setPwSaving(true);
+    try {
+      const supabase = createClient();
+      if (pwModalTarget.kind === 'activate_inv') {
+        const inv = pwModalTarget.inv;
+        await adminActivateInvitationRpc(supabase, {
+          p_invitation_id: inv.id,
+          p_password: pwInput,
+        });
+        const rName =
+          (inv.custom_role_id ? roleMap.get(inv.custom_role_id)?.name : null) ??
+          USER_ROLE_LABELS[inv.role];
+        const tName = tenantMap.get(inv.tenant_id)?.name ?? 'Tenant';
+        toast.success('Undangan berhasil diaktifkan!', `${inv.email} kini langsung dapat login.`);
+        setPwModalTarget(null);
+        setTab('users');
+        setShareInfo({
+          mode: 'direct',
+          fullName: inv.full_name,
+          email: inv.email,
+          phone: inv.phone,
+          tenantName: tName,
+          roleName: rName,
+          password: pwInput,
+        });
+        await load(true);
+      } else {
+        const u = pwModalTarget.user;
+        await adminResetUserPasswordRpc(supabase, {
+          p_user_id: u.id,
+          p_new_password: pwInput,
+        });
+        const rName =
+          (u.custom_role_id ? roleMap.get(u.custom_role_id)?.name : null) ??
+          USER_ROLE_LABELS[u.role];
+        const tName = (u.tenant_id ? tenantMap.get(u.tenant_id)?.name : null) ?? 'Platform';
+        toast.success('Kata sandi diperbarui', `Sandi baru untuk ${u.full_name} langsung berlaku.`);
+        setPwModalTarget(null);
+        setShareInfo({
+          mode: 'reset',
+          fullName: u.full_name,
+          email: u.email ?? '',
+          phone: u.phone,
+          tenantName: tName,
+          roleName: rName,
+          password: pwInput,
+        });
+      }
+    } catch (err) {
+      toast.error('Gagal menyimpan kata sandi', err instanceof Error ? err.message : 'Terjadi kesalahan.');
+    } finally {
+      setPwSaving(false);
     }
   };
 
@@ -596,10 +802,12 @@ export default function AdminManajemenUserPage() {
             Kolektor. User Level Tenant otomatis dapat mengakses semua kolektor &amp; konsumen di bawah tenant-nya.
           </>,
           <>
-            <strong>Menambah / Mengundang User Baru (Tab Undangan):</strong> Klik{' '}
-            <strong>+ Tambah / Undang User</strong>, isi email, nama, pilih Tenant, Role, serta prasetel CRUD menu jika
-            diperlukan. Saat akun email tersebut dibuat atau login pertama kali melalui Supabase Auth, profil &amp; hak
-            aksesnya terhubung otomatis.
+            <strong>Menambah / Mengaktifkan User Baru (Opsi 1 &amp; Opsi 2):</strong> Klik{' '}
+            <strong>+ Tambah / Undang User</strong>, lalu pilih <strong>Opsi 1 (Buat Langsung + Sandi)</strong>{' '}
+            agar akun langsung aktif &amp; siap login, atau pilih <strong>Opsi 2 (Link Aktivasi WA)</strong> agar user
+            membuat kata sandinya sendiri lewat link unik bertoken. Untuk undangan yang masih <em>Menunggu</em> di Tab{' '}
+            <strong>Undangan User</strong>, Anda bisa langsung klik <strong>Link WA</strong> atau{' '}
+            <strong>Aktifkan</strong>, dan untuk user aktif tersedia tombol <strong>Reset Sandi</strong> (<KeyRound className="inline h-3 w-3 text-amber-600" />).
           </>,
         ]}
         noteLabel="Catatan Keamanan"
@@ -915,6 +1123,21 @@ export default function AdminManajemenUserPage() {
                             {manageable && !isSelf && (
                               <button
                                 type="button"
+                                onClick={() => {
+                                  setPwInput(generateStrongPassword());
+                                  setPwModalTarget({ kind: 'reset_user', user: p });
+                                }}
+                                title="Reset Kata Sandi User"
+                                aria-label={`Reset sandi ${p.full_name}`}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 transition-colors cursor-pointer"
+                              >
+                                <KeyRound className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+
+                            {manageable && !isSelf && (
+                              <button
+                                type="button"
                                 onClick={() => void handleToggleUserActive(p)}
                                 title={p.is_active ? 'Nonaktifkan Akun User' : 'Aktifkan Akun User'}
                                 aria-label={p.is_active ? `Nonaktifkan ${p.full_name}` : `Aktifkan ${p.full_name}`}
@@ -1011,16 +1234,56 @@ export default function AdminManajemenUserPage() {
                         )}
                       </Td>
                       <Td className="px-2.5 text-right">
-                        {!inv.accepted_at && canDelete && (
-                          <button
-                            type="button"
-                            onClick={() => setDeleteInvTarget(inv)}
-                            title="Hapus Undangan"
-                            aria-label={`Hapus undangan ${inv.email}`}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                        {!inv.accepted_at && (
+                          <div className="inline-flex items-center justify-end gap-1">
+                            {inv.invite_token && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const actUrl = buildActivationLink(inv.email, inv.invite_token);
+                                  setShareInfo({
+                                    mode: 'invite',
+                                    fullName: inv.full_name,
+                                    email: inv.email,
+                                    phone: inv.phone,
+                                    tenantName: tRow?.name ?? 'Tenant',
+                                    roleName: rRow?.name ?? USER_ROLE_LABELS[inv.role],
+                                    activationUrl: actUrl,
+                                  });
+                                }}
+                                title="Kirim / Salin Link Aktivasi Undangan via WhatsApp (Opsi 2)"
+                                className="inline-flex h-7 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100 cursor-pointer"
+                              >
+                                <MessageCircle className="h-3.5 w-3.5" />
+                                <span>Link WA</span>
+                              </button>
+                            )}
+                            {canUpdate && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPwInput(generateStrongPassword());
+                                  setPwModalTarget({ kind: 'activate_inv', inv });
+                                }}
+                                title="Aktifkan & Buat Kata Sandi Langsung (Opsi 1)"
+                                className="inline-flex h-7 items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 cursor-pointer"
+                              >
+                                <KeyRound className="h-3.5 w-3.5" />
+                                <span>Aktifkan</span>
+                              </button>
+                            )}
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => setDeleteInvTarget(inv)}
+                                title="Hapus Undangan"
+                                aria-label={`Hapus undangan ${inv.email}`}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
                         )}
                       </Td>
                     </Tr>
@@ -1276,27 +1539,81 @@ export default function AdminManajemenUserPage() {
         )}
       </Modal>
 
-      {/* MODAL 3: TAMBAH / UNDANG USER BARU */}
+      {/* MODAL 3: TAMBAH / UNDANG USER BARU (OPSI 1 + OPSI 2) */}
       <Modal
         open={invModalOpen}
         onClose={() => !invSaving && setInvModalOpen(false)}
         maxWidth="2xl"
         headerTone="primary"
         title="Tambah / Undang User Baru"
-        subtitle="Siapkan profil, Role (Level Tenant / Kolektor), dan hak akses CRUD halaman menu untuk akun baru."
+        subtitle="Pilih buat akun aktif langsung dengan kata sandi (Opsi 1) atau kirim link aktivasi mandiri via WhatsApp (Opsi 2)."
         footer={
           <>
             <Button variant="outline" onClick={() => setInvModalOpen(false)} disabled={invSaving}>
               Batal
             </Button>
             <Button type="submit" form="form-invite-user" loading={invSaving}>
-              <MailPlus className="h-4 w-4" />
-              Simpan Undangan User
+              {createMode === 'direct' ? (
+                <>
+                  <UserPlus className="h-4 w-4" />
+                  Buat Akun Aktif Sekarang
+                </>
+              ) : (
+                <>
+                  <Link2 className="h-4 w-4" />
+                  Buat Link Aktivasi Undangan
+                </>
+              )}
             </Button>
           </>
         }
       >
         <form id="form-invite-user" onSubmit={handleCreateInvitation} className="space-y-4">
+          {/* Pemilihan Mode Onboarding: Opsi 1 vs Opsi 2 */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => setCreateMode('direct')}
+              className={`rounded-xl border-2 p-3 text-left transition-all cursor-pointer ${
+                createMode === 'direct'
+                  ? 'border-blue-600 bg-blue-50/70 shadow-2xs'
+                  : 'border-slate-200 bg-white hover:border-blue-300'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-950">
+                  <UserPlus className="h-4 w-4 text-blue-600" />
+                  Buat Akun Aktif + Kata Sandi
+                </span>
+                {createMode === 'direct' && <Badge tone="info">Dipilih</Badge>}
+              </div>
+              <p className="mt-1 text-[11px] text-slate-600">
+                Akun langsung aktif &amp; siap login seketika. Kirim email + sandi ke WA user dalam 1 klik.
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCreateMode('invite')}
+              className={`rounded-xl border-2 p-3 text-left transition-all cursor-pointer ${
+                createMode === 'invite'
+                  ? 'border-emerald-600 bg-emerald-50/70 shadow-2xs'
+                  : 'border-slate-200 bg-white hover:border-emerald-300'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-950">
+                  <Link2 className="h-4 w-4 text-emerald-600" />
+                  Kirim Link Aktivasi (User Buat Sandi)
+                </span>
+                {createMode === 'invite' && <Badge tone="success">Dipilih</Badge>}
+              </div>
+              <p className="mt-1 text-[11px] text-slate-600">
+                Hasilkan tautan aktivasi unik bertoken untuk dikirim via WA agar user menentukan sandi sendiri.
+              </p>
+            </button>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Input
               label="Email Login User"
@@ -1316,13 +1633,49 @@ export default function AdminManajemenUserPage() {
               onChange={(e) => setInvName(e.target.value)}
             />
             <Input
-              label="No. Telepon / WA"
+              label="No. Telepon / WA (untuk Kirim Akses)"
               tone="tinted"
-              placeholder="0812xxxxxxxx"
+              placeholder="0821xxxxxxxx"
               value={invPhone}
               onChange={(e) => setInvPhone(e.target.value)}
             />
           </div>
+
+          {createMode === 'direct' && (
+            <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-3.5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-bold text-blue-950">
+                  Kata Sandi Awal User (minimal 8 karakter) <span className="text-rose-500">*</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setInvPassword(generateStrongPassword())}
+                  className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-50 cursor-pointer"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  Acak Sandi Kuat
+                </button>
+              </div>
+              <div className="relative">
+                <input
+                  type={showInvPassword ? 'text' : 'password'}
+                  required
+                  minLength={8}
+                  value={invPassword}
+                  onChange={(e) => setInvPassword(e.target.value)}
+                  placeholder="Minimal 8 karakter..."
+                  className="w-full h-10 rounded-xl border border-blue-200 bg-white pl-3.5 pr-10 font-mono text-sm font-semibold text-slate-900 focus:border-blue-500 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowInvPassword((v) => !v)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  {showInvPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {isSuperAdmin && (
@@ -1415,13 +1768,153 @@ export default function AdminManajemenUserPage() {
               />
             )}
           </div>
-
-          <div className="rounded-xl border border-blue-200/80 bg-blue-50/60 px-3.5 py-2.5 text-[11.5px] text-blue-900">
-            <strong>Info Aktivasi:</strong> Undangan ini menyimpan pemetaan Tenant, Role, dan matriks
-            CRUD di database. Setelah akun dengan email tersebut dibuat/login via Supabase Auth, profil
-            dan seluruh hak akses langsung terhubung otomatis.
-          </div>
         </form>
+      </Modal>
+
+      {/* MODAL 4: AKTIFKAN UNDANGAN PENDING (+ SANDI) ATAU RESET SANDI USER */}
+      <Modal
+        open={Boolean(pwModalTarget)}
+        onClose={() => !pwSaving && setPwModalTarget(null)}
+        maxWidth="md"
+        headerTone="primary"
+        title={
+          pwModalTarget?.kind === 'activate_inv'
+            ? `Aktifkan Akun — ${pwModalTarget.inv.full_name}`
+            : `Reset Kata Sandi — ${pwModalTarget?.user.full_name ?? ''}`
+        }
+        subtitle={
+          pwModalTarget?.kind === 'activate_inv'
+            ? `Tetapkan kata sandi awal untuk ${pwModalTarget.inv.email} agar langsung bisa login.`
+            : `Tetapkan kata sandi baru untuk ${pwModalTarget?.user.email ?? ''}.`
+        }
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setPwModalTarget(null)} disabled={pwSaving}>
+              Batal
+            </Button>
+            <Button type="submit" form="form-set-password" loading={pwSaving}>
+              <KeyRound className="h-4 w-4" />
+              {pwModalTarget?.kind === 'activate_inv' ? 'Aktifkan Akun Sekarang' : 'Simpan Sandi Baru'}
+            </Button>
+          </>
+        }
+      >
+        <form id="form-set-password" onSubmit={handleSubmitPasswordModal} className="space-y-3.5">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-bold text-slate-800">
+              Kata Sandi (minimal 8 karakter)
+            </label>
+            <button
+              type="button"
+              onClick={() => setPwInput(generateStrongPassword())}
+              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 cursor-pointer"
+            >
+              <RefreshCw className="h-3 w-3" />
+              Acak Sandi
+            </button>
+          </div>
+          <Input
+            tone="tinted"
+            type="text"
+            required
+            minLength={8}
+            value={pwInput}
+            onChange={(e) => setPwInput(e.target.value)}
+            placeholder="Minimal 8 karakter..."
+          />
+          <p className="text-[11px] text-slate-500">
+            Setelah disimpan, tombol <strong>Kirim via WhatsApp</strong> akan langsung muncul agar
+            Anda mudah membagikannya ke pengguna.
+          </p>
+        </form>
+      </Modal>
+
+      {/* MODAL 5: BAGIKAN INFO LOGIN / LINK AKTIVASI VIA WHATSAPP 1-KLIK */}
+      <Modal
+        open={Boolean(shareInfo)}
+        onClose={() => setShareInfo(null)}
+        maxWidth="lg"
+        headerTone="primary"
+        title={
+          shareInfo?.mode === 'invite'
+            ? 'Tautan Aktivasi Siap Dikirim!'
+            : shareInfo?.mode === 'reset'
+              ? 'Kata Sandi Baru Siap Dikirim!'
+              : 'Akun User Aktif & Siap Digunakan!'
+        }
+        subtitle={
+          shareInfo ? `${shareInfo.fullName} (${shareInfo.email}) — ${shareInfo.tenantName}` : ''
+        }
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setShareInfo(null)}>
+              Tutup
+            </Button>
+            {shareInfo && (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={() => void copyShareText(buildShareMessageText(shareInfo))}
+                >
+                  {copiedShare ? (
+                    <>
+                      <Check className="h-4 w-4 text-emerald-600" />
+                      Tersalin!
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-4 w-4 text-slate-600" />
+                      Salin Pesan
+                    </>
+                  )}
+                </Button>
+                <a
+                  href={buildShareWaHref(shareInfo)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-xs sm:text-sm font-semibold text-white hover:bg-emerald-700 shadow-xs"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  Kirim via WhatsApp {shareInfo.phone ? `(${shareInfo.phone})` : ''}
+                </a>
+              </>
+            )}
+          </>
+        }
+      >
+        {shareInfo && (
+          <div className="space-y-3.5 text-xs">
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 space-y-1.5">
+              <div className="flex justify-between gap-2">
+                <span className="text-emerald-800">Email Login:</span>
+                <strong className="font-mono text-emerald-950">{shareInfo.email}</strong>
+              </div>
+              {shareInfo.password && (
+                <div className="flex justify-between gap-2">
+                  <span className="text-emerald-800">Kata Sandi:</span>
+                  <strong className="font-mono text-sm text-emerald-950 select-all">
+                    {shareInfo.password}
+                  </strong>
+                </div>
+              )}
+              {shareInfo.activationUrl && (
+                <div className="pt-1">
+                  <span className="text-emerald-800 block mb-1">Tautan Aktivasi Mandiri:</span>
+                  <p className="rounded-lg bg-white border border-emerald-200 p-2 font-mono text-[11px] break-all select-all text-slate-800">
+                    {shareInfo.activationUrl}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <p className="font-semibold text-slate-700 mb-1.5">Pratinjau Pesan WhatsApp:</p>
+              <pre className="whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-3 font-sans text-xs text-slate-700 leading-relaxed">
+                {buildShareMessageText(shareInfo)}
+              </pre>
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* Confirm Delete Invitation */}

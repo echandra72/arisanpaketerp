@@ -27,8 +27,13 @@ import {
   X,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
-import { syncMyPendingInvitationsRpc } from '@/lib/rpc';
+import {
+  activateInvitationWithTokenRpc,
+  previewInvitationRpc,
+  syncMyPendingInvitationsRpc,
+} from '@/lib/rpc';
 import { rupiah } from '@/lib/format';
+import type { InvitationPreviewResult } from '@/lib/types';
 
 export interface PublicCatalogPackage {
   code: string;
@@ -139,16 +144,49 @@ export function LandingLoginExperience({
   const [simPkgCode, setSimPkgCode] = React.useState<string>('PKT-B');
   const [simTenor, setSimTenor] = React.useState<10 | 11 | 12>(12);
 
-  // Real Supabase Auth state
+  // Real Supabase Auth state (login | forgot | activate)
   const [email, setEmail] = React.useState('');
   const [password, setPassword] = React.useState('');
+  const [confirmPassword, setConfirmPassword] = React.useState('');
+  const [inviteToken, setInviteToken] = React.useState('');
+  const [invitePreview, setInvitePreview] = React.useState<InvitationPreviewResult | null>(null);
+  const [inviteChecking, setInviteChecking] = React.useState(false);
   const [showPassword, setShowPassword] = React.useState(false);
-  const [authMode, setAuthMode] = React.useState<'login' | 'forgot'>('login');
+  const [authMode, setAuthMode] = React.useState<'login' | 'forgot' | 'activate'>('login');
   const [authLoading, setAuthLoading] = React.useState(false);
   const [authError, setAuthError] = React.useState<string | null>(null);
   const [authSuccess, setAuthSuccess] = React.useState<string | null>(null);
 
   const emailInputRef = React.useRef<HTMLInputElement>(null);
+
+  // Deteksi tautan aktivasi undangan (?aktivasi=email&token=uuid) dari WhatsApp Admin
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const sp = new URLSearchParams(window.location.search);
+    const actEmail = sp.get('aktivasi')?.trim().toLowerCase() ?? '';
+    const actToken = sp.get('token')?.trim() ?? '';
+    if (!actEmail && !actToken) return;
+
+    setEmail(actEmail);
+    setInviteToken(actToken);
+    setAuthMode('activate');
+    setLoginOpen(true);
+
+    if (actEmail && actToken) {
+      setInviteChecking(true);
+      const supabase = createClient();
+      void previewInvitationRpc(supabase, { p_email: actEmail, p_token: actToken })
+        .then((res) => {
+          setInvitePreview(res);
+          if (!res.valid) {
+            setAuthError(
+              'Tautan aktivasi tidak valid, sudah digunakan, atau kedaluwarsa. Minta Admin mengirim tautan baru.'
+            );
+          }
+        })
+        .finally(() => setInviteChecking(false));
+    }
+  }, []);
 
   React.useEffect(() => {
     if (loginOpen) {
@@ -201,6 +239,57 @@ export function LandingLoginExperience({
     setAuthLoading(true);
     try {
       const supabase = createClient();
+
+      if (authMode === 'activate') {
+        if (!inviteToken.trim()) {
+          setAuthError('Token aktivasi wajib diisi sesuai tautan WhatsApp dari Admin.');
+          return;
+        }
+        if (password.length < 8) {
+          setAuthError('Kata sandi baru minimal 8 karakter.');
+          return;
+        }
+        if (password !== confirmPassword) {
+          setAuthError('Konfirmasi kata sandi tidak sama. Periksa kembali.');
+          return;
+        }
+
+        await activateInvitationWithTokenRpc(supabase, {
+          p_email: cleanEmail,
+          p_token: inviteToken.trim(),
+          p_password: password,
+        });
+
+        // Langsung masuk otomatis setelah akun diaktifkan
+        const { data: autoSignIn, error: autoErr } = await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password,
+        });
+        if (autoErr || !autoSignIn.user) {
+          setAuthSuccess(
+            'Akun berhasil diaktifkan! Silakan masuk menggunakan email dan kata sandi baru Anda.'
+          );
+          setAuthMode('login');
+          setConfirmPassword('');
+          return;
+        }
+
+        const { data: prof } = await supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', autoSignIn.user.id)
+          .maybeSingle();
+
+        const target = prof?.role === 'collector' ? '/kolektor' : '/admin/dashboard';
+        setAuthSuccess(
+          `Akun ${cleanEmail} berhasil diaktifkan! Mengarahkan ke ${
+            prof?.role === 'collector' ? 'Mobile PWA Kolektor' : 'Dashboard Admin'
+          }...`
+        );
+        router.replace(target);
+        router.refresh();
+        return;
+      }
 
       if (authMode === 'forgot') {
         const redirectTo =
@@ -862,12 +951,18 @@ export function LandingLoginExperience({
                   id="loginModalTitle"
                   className="text-xl font-extrabold tracking-tight text-slate-900 mt-0.5"
                 >
-                  {authMode === 'login' ? 'Masuk Sistem' : 'Reset Kata Sandi'}
+                  {authMode === 'login'
+                    ? 'Masuk Sistem'
+                    : authMode === 'activate'
+                      ? 'Aktivasi Akun Undangan'
+                      : 'Reset Kata Sandi'}
                 </h2>
                 <p className="text-xs text-slate-500">
                   {authMode === 'login'
                     ? 'Satu pintu masuk untuk Super Admin, Owner, Admin & Kolektor Lapangan'
-                    : 'Masukkan email akun Anda untuk menerima tautan pengaturan ulang sandi.'}
+                    : authMode === 'activate'
+                      ? 'Buat kata sandi baru Anda untuk mengaktifkan akun yang diundang Admin Tenant.'
+                      : 'Masukkan email akun Anda untuk menerima tautan pengaturan ulang sandi.'}
                 </p>
               </div>
               <button
@@ -894,6 +989,25 @@ export function LandingLoginExperience({
               </div>
             )}
 
+            {authMode === 'activate' && inviteChecking && (
+              <div className="mt-4 p-3 rounded-xl border border-blue-200 bg-blue-50 text-blue-800 text-xs">
+                Memverifikasi tautan undangan Anda...
+              </div>
+            )}
+
+            {authMode === 'activate' && invitePreview?.valid && (
+              <div className="mt-4 p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/80 text-emerald-950 text-xs space-y-0.5">
+                <p className="font-bold flex items-center gap-1.5 text-emerald-800">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  Undangan Terverifikasi — Halo, {invitePreview.full_name}!
+                </p>
+                <p className="text-[11px] text-emerald-900">
+                  Tenant: <strong>{invitePreview.tenant_name}</strong> • Role:{' '}
+                  <strong>{invitePreview.role_name}</strong>
+                </p>
+              </div>
+            )}
+
             <form onSubmit={handleLoginSubmit} className="mt-5 flex flex-col gap-4" noValidate>
               <label className="flex flex-col gap-1.5">
                 <span className="text-xs font-bold text-slate-800">Email Akun</span>
@@ -902,24 +1016,43 @@ export function LandingLoginExperience({
                   type="email"
                   required
                   autoComplete="email"
+                  readOnly={authMode === 'activate' && Boolean(invitePreview?.valid)}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="nama@usaha.com"
-                  className="w-full h-11 rounded-xl border border-blue-200/80 bg-blue-50/35 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
+                  className="w-full h-11 rounded-xl border border-blue-200/80 bg-blue-50/35 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:outline-none read-only:opacity-80"
                 />
               </label>
 
-              {authMode === 'login' && (
+              {authMode === 'activate' && !invitePreview?.valid && (
                 <label className="flex flex-col gap-1.5">
-                  <span className="text-xs font-bold text-slate-800">Kata Sandi</span>
+                  <span className="text-xs font-bold text-slate-800">Token Undangan (dari Link WA)</span>
+                  <input
+                    type="text"
+                    required
+                    value={inviteToken}
+                    onChange={(e) => setInviteToken(e.target.value)}
+                    placeholder="Tempel kode token undangan dari Admin"
+                    className="w-full h-11 rounded-xl border border-blue-200/80 bg-blue-50/35 px-3.5 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
+                  />
+                </label>
+              )}
+
+              {(authMode === 'login' || authMode === 'activate') && (
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-bold text-slate-800">
+                    {authMode === 'activate' ? 'Buat Kata Sandi Baru (min. 8 karakter)' : 'Kata Sandi'}
+                  </span>
                   <div className="relative">
                     <input
                       type={showPassword ? 'text' : 'password'}
                       required
-                      autoComplete="current-password"
+                      autoComplete={authMode === 'activate' ? 'new-password' : 'current-password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Masukkan kata sandi"
+                      placeholder={
+                        authMode === 'activate' ? 'Minimal 8 karakter' : 'Masukkan kata sandi'
+                      }
                       className="w-full h-11 rounded-xl border border-blue-200/80 bg-blue-50/35 pl-3.5 pr-11 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
                     />
                     <button
@@ -938,13 +1071,35 @@ export function LandingLoginExperience({
                 </label>
               )}
 
+              {authMode === 'activate' && (
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-bold text-slate-800">Ulangi Kata Sandi Baru</span>
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Ketik ulang kata sandi baru"
+                    className="w-full h-11 rounded-xl border border-blue-200/80 bg-blue-50/35 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
+                  />
+                </label>
+              )}
+
               <div className="flex items-center justify-between gap-2 pt-0.5">
                 {authMode === 'login' ? (
                   <>
-                    <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
-                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                      Sesi terenkripsi RLS
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthError(null);
+                        setAuthSuccess(null);
+                        setAuthMode('activate');
+                      }}
+                      className="text-xs font-semibold text-emerald-700 hover:underline cursor-pointer"
+                    >
+                      Aktivasi Undangan
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
@@ -979,6 +1134,11 @@ export function LandingLoginExperience({
               >
                 {authMode === 'login' ? (
                   <span>{authLoading ? 'Memverifikasi akun...' : 'Masuk Sekarang →'}</span>
+                ) : authMode === 'activate' ? (
+                  <>
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>{authLoading ? 'Mengaktifkan akun...' : 'Aktifkan Akun & Masuk →'}</span>
+                  </>
                 ) : (
                   <>
                     <KeyRound className="w-4 h-4" />

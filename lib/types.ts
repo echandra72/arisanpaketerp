@@ -142,6 +142,32 @@ export interface ConfirmPackageDeliveryResult {
   stock_items_deducted: number;
 }
 
+export interface AdminCreateUserResult {
+  user_id: string;
+  email: string;
+  full_name: string;
+  role: UserRole;
+  role_name: string;
+  tenant_id: string;
+}
+
+export interface AdminActivateInvitationResult {
+  user_id: string;
+  email: string;
+  full_name: string;
+  phone: string | null;
+  role: UserRole;
+}
+
+export interface InvitationPreviewResult {
+  valid: boolean;
+  email?: string;
+  full_name?: string;
+  tenant_name?: string;
+  role?: UserRole;
+  role_name?: string;
+}
+
 export interface SessionProfile {
   userId: string;
   email: string;

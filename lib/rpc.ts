@@ -1,9 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { generateUuid } from '@/lib/format';
 import type {
+  AdminActivateInvitationResult,
+  AdminCreateUserResult,
   CancelSubscriptionResult,
   ConfirmPackageDeliveryResult,
   Database,
+  InvitationPreviewResult,
   Json,
   PaymentMethod,
   PreparePackageDeliveriesResult,
@@ -404,4 +407,105 @@ export async function confirmPackageDeliveryRpc(
     throw formatDbError(error?.message, 'Gagal mengonfirmasi penyerahan paket.');
   }
   return data as unknown as ConfirmPackageDeliveryResult;
+}
+
+/**
+ * 17. rpc_admin_create_user (Opsi 1) — Buat akun user aktif + kata sandi langsung dari Manajemen User.
+ */
+export async function adminCreateUserRpc(
+  supabase: SupabaseClient<Database>,
+  params: {
+    p_tenant_id: string;
+    p_email: string;
+    p_password: string;
+    p_full_name: string;
+    p_phone?: string;
+    p_custom_role_id: string;
+    p_collector_id?: string | null;
+    p_menu_permissions?: Json | null;
+  }
+): Promise<AdminCreateUserResult> {
+  const { data, error } = await supabase.rpc('rpc_admin_create_user', {
+    p_tenant_id: params.p_tenant_id,
+    p_email: params.p_email.trim().toLowerCase(),
+    p_password: params.p_password,
+    p_full_name: params.p_full_name.trim(),
+    p_phone: params.p_phone?.trim() || undefined,
+    p_custom_role_id: params.p_custom_role_id,
+    p_collector_id: params.p_collector_id || undefined,
+    p_menu_permissions: params.p_menu_permissions ?? undefined,
+  });
+  if (error || !data) {
+    throw formatDbError(error?.message, 'Gagal membuat akun pengguna baru.');
+  }
+  return data as unknown as AdminCreateUserResult;
+}
+
+/**
+ * 18. rpc_admin_activate_invitation (Opsi 1) — Aktifkan undangan pending + tetapkan kata sandi awal.
+ */
+export async function adminActivateInvitationRpc(
+  supabase: SupabaseClient<Database>,
+  params: { p_invitation_id: string; p_password: string }
+): Promise<AdminActivateInvitationResult> {
+  const { data, error } = await supabase.rpc('rpc_admin_activate_invitation', {
+    p_invitation_id: params.p_invitation_id,
+    p_password: params.p_password,
+  });
+  if (error || !data) {
+    throw formatDbError(error?.message, 'Gagal mengaktifkan undangan pengguna.');
+  }
+  return data as unknown as AdminActivateInvitationResult;
+}
+
+/**
+ * 19. rpc_admin_reset_user_password (Opsi 1) — Reset kata sandi user oleh Super Admin / Owner / Admin Tenant.
+ */
+export async function adminResetUserPasswordRpc(
+  supabase: SupabaseClient<Database>,
+  params: { p_user_id: string; p_new_password: string }
+): Promise<{ user_id: string; email: string; full_name: string; phone: string | null }> {
+  const { data, error } = await supabase.rpc('rpc_admin_reset_user_password', {
+    p_user_id: params.p_user_id,
+    p_new_password: params.p_new_password,
+  });
+  if (error || !data) {
+    throw formatDbError(error?.message, 'Gagal mereset kata sandi pengguna.');
+  }
+  return data as unknown as { user_id: string; email: string; full_name: string; phone: string | null };
+}
+
+/**
+ * 20. rpc_preview_invitation (Opsi 2) — Validasi & pratinjau undangan via email + token rahasia 128-bit.
+ */
+export async function previewInvitationRpc(
+  supabase: SupabaseClient<Database>,
+  params: { p_email: string; p_token: string }
+): Promise<InvitationPreviewResult> {
+  const { data, error } = await supabase.rpc('rpc_preview_invitation', {
+    p_email: params.p_email.trim().toLowerCase(),
+    p_token: params.p_token.trim(),
+  });
+  if (error || !data) {
+    return { valid: false };
+  }
+  return data as unknown as InvitationPreviewResult;
+}
+
+/**
+ * 21. rpc_activate_invitation_with_token (Opsi 2) — Aktivasi mandiri akun undangan oleh user (pilih sandi sendiri).
+ */
+export async function activateInvitationWithTokenRpc(
+  supabase: SupabaseClient<Database>,
+  params: { p_email: string; p_token: string; p_password: string }
+): Promise<{ user_id: string; email: string; full_name: string; role: string }> {
+  const { data, error } = await supabase.rpc('rpc_activate_invitation_with_token', {
+    p_email: params.p_email.trim().toLowerCase(),
+    p_token: params.p_token.trim(),
+    p_password: params.p_password,
+  });
+  if (error || !data) {
+    throw formatDbError(error?.message, 'Gagal mengaktifkan akun undangan.');
+  }
+  return data as unknown as { user_id: string; email: string; full_name: string; role: string };
 }
