@@ -22,6 +22,7 @@ import {
   ComposeMessageModal,
   type ComposeMessagePreset,
 } from '@/components/ComposeMessageModal';
+import { AppLegalFooter } from '@/components/AppLegalFooter';
 import type { SessionProfile } from '@/lib/types';
 
 const NAV_ITEMS = [
@@ -218,6 +219,9 @@ export function KolektorShell({
               </div>
             )}
           </main>
+
+          {/* Footer Resmi Mobile Kolektor: Copyright CV. Sulut Palakat Jaya (kiri) & Hak Pakai Tenant + S&K (kanan) */}
+          <AppLegalFooter context="collector" tenantName={session.tenantName} />
         </div>
 
         {/* Engine Pusat Notifikasi Realtime Persisten (Sheet + Toast Live di semua halaman kolektor) */}

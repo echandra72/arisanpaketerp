@@ -1202,6 +1202,7 @@ export default function AdminVerifikasiSetoranPage() {
           {waiveLateFee && (
             <Input
               label="Alasan Pembebasan Denda (Opsional)"
+              tone="tinted"
               placeholder="Contoh: Kebijakan keringanan khusus"
               value={waiveReason}
               onChange={(e) => setWaiveReason(e.target.value)}
@@ -1269,6 +1270,7 @@ export default function AdminVerifikasiSetoranPage() {
       >
         <Textarea
           label="Alasan Penolakan"
+          tone="tinted"
           required
           rows={3}
           placeholder="Contoh: Mutasi rekening tidak ditemukan / bukti transfer tidak terbaca"
@@ -1309,6 +1311,7 @@ export default function AdminVerifikasiSetoranPage() {
         </div>
         <Textarea
           label="Alasan Pembalikan (Reversal)"
+          tone="tinted"
           required
           rows={3}
           placeholder="Contoh: Transfer dikembalikan bank (bounce) / salah pilih kontrak konsumen"

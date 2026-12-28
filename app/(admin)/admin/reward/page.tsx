@@ -823,6 +823,7 @@ export default function AdminRewardPage() {
       >
         <Textarea
           label="Alasan Penolakan"
+          tone="tinted"
           required
           rows={3}
           placeholder="Contoh: Nomor rekening kolektor belum sesuai"

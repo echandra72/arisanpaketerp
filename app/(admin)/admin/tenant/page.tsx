@@ -504,6 +504,7 @@ export default function AdminTenantPage() {
       <Modal
         open={tenantModal}
         onClose={() => !saving && setTenantModal(false)}
+        headerTone="primary"
         title={editingTenant ? `Ubah Tenant ${editingTenant.name}` : 'Tambah Tenant / Grup Usaha Baru'}
         footer={
           <>
@@ -519,6 +520,7 @@ export default function AdminTenantPage() {
         <form id="form-tenant" onSubmit={handleSaveTenant} className="space-y-3.5">
           <Input
             label="Nama Grup Usaha"
+            tone="tinted"
             required
             placeholder="Paket Berkah Jaya"
             value={tName}
@@ -534,9 +536,10 @@ export default function AdminTenantPage() {
               }
             }}
           />
-          <Input label="Slug (Huruf kecil & tanda hubung)" required placeholder="paket-berkah-jaya" value={tSlug} onChange={(e) => setTSlug(e.target.value)} />
+          <Input label="Slug (Huruf kecil & tanda hubung)" tone="tinted" required placeholder="paket-berkah-jaya" value={tSlug} onChange={(e) => setTSlug(e.target.value)} />
           <Select
             label="Status Tenant"
+            tone="tinted"
             value={tStatus}
             onChange={(e) => setTStatus(e.target.value as TenantStatus)}
             options={(['active', 'suspended', 'archived'] as TenantStatus[]).map((s) => ({
@@ -545,10 +548,10 @@ export default function AdminTenantPage() {
             }))}
           />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Input label="Nama Kontak Owner" value={tContact} onChange={(e) => setTContact(e.target.value)} />
-            <Input label="No. HP Owner" value={tPhone} onChange={(e) => setTPhone(e.target.value)} />
+            <Input label="Nama Kontak Owner" tone="tinted" value={tContact} onChange={(e) => setTContact(e.target.value)} />
+            <Input label="No. HP Owner" tone="tinted" value={tPhone} onChange={(e) => setTPhone(e.target.value)} />
           </div>
-          <Input label="Alamat Usaha" value={tAddress} onChange={(e) => setTAddress(e.target.value)} />
+          <Input label="Alamat Usaha" tone="tinted" value={tAddress} onChange={(e) => setTAddress(e.target.value)} />
         </form>
       </Modal>
 
@@ -556,8 +559,9 @@ export default function AdminTenantPage() {
       <Modal
         open={invModal}
         onClose={() => !saving && setInvModal(false)}
+        headerTone="primary"
         title="Undang Owner / Admin / Kolektor"
-        subtitle="Simpan ke profile_invitations lalu buat akun dengan email sama di Supabase Auth Dashboard."
+        subtitle="Simpan ke profile_invitations lalu aktifkan lewat menu Manajemen User atau Link WA."
         footer={
           <>
             <Button variant="outline" onClick={() => setInvModal(false)} disabled={saving}>
@@ -572,6 +576,7 @@ export default function AdminTenantPage() {
         <form id="form-invite" onSubmit={handleCreateInvite} className="space-y-3.5">
           <Select
             label="Tenant"
+            tone="tinted"
             required
             value={invTenantId}
             onChange={(e) => {
@@ -580,9 +585,10 @@ export default function AdminTenantPage() {
             }}
             options={tenants.map((t) => ({ value: t.id, label: t.name }))}
           />
-          <Input label="Email Login" type="email" required placeholder="user@usaha.com" value={invEmail} onChange={(e) => setInvEmail(e.target.value)} />
+          <Input label="Email Login" tone="tinted" type="email" required placeholder="user@usaha.com" value={invEmail} onChange={(e) => setInvEmail(e.target.value)} />
           <Select
             label="Peran (Role)"
+            tone="tinted"
             required
             value={invRole}
             onChange={(e) => setInvRole(e.target.value as 'owner' | 'admin' | 'collector')}
@@ -595,6 +601,7 @@ export default function AdminTenantPage() {
           {invRole === 'collector' && (
             <Select
               label="Tautkan ke Data Kolektor"
+              tone="tinted"
               required
               placeholder="-- Pilih kolektor di tenant ini --"
               value={invCollectorId}
@@ -612,8 +619,8 @@ export default function AdminTenantPage() {
               }))}
             />
           )}
-          <Input label="Nama Lengkap" required value={invName} onChange={(e) => setInvName(e.target.value)} />
-          <Input label="No. HP (Opsional)" value={invPhone} onChange={(e) => setInvPhone(e.target.value)} />
+          <Input label="Nama Lengkap" tone="tinted" required value={invName} onChange={(e) => setInvName(e.target.value)} />
+          <Input label="No. HP (Opsional)" tone="tinted" value={invPhone} onChange={(e) => setInvPhone(e.target.value)} />
         </form>
       </Modal>
     </div>

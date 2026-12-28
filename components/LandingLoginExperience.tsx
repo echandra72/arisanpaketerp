@@ -32,6 +32,7 @@ import {
   syncMyPendingInvitationsRpc,
 } from '@/lib/rpc';
 import { rupiah } from '@/lib/format';
+import { AppLegalFooter } from '@/components/AppLegalFooter';
 import type { InvitationPreviewResult } from '@/lib/types';
 
 export interface PublicCatalogPackage {
@@ -608,36 +609,8 @@ export function LandingLoginExperience({
         </section>
       </main>
 
-      {/* COMPACT FOOTER */}
-      <footer className="shrink-0 bg-white border-t border-slate-200/80 px-4 sm:px-6 py-2.5">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-          <div className="flex items-center gap-2">
-            <Gift className="w-4 h-4 text-blue-600 shrink-0" />
-            <span>
-              <strong className="text-slate-800">{brandName}</strong> • {periodLabel}
-            </span>
-          </div>
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setHowItWorksOpen(true)}
-              className="font-semibold text-slate-600 hover:text-blue-600 cursor-pointer"
-            >
-              Cara Ikut
-            </button>
-            <span className="text-slate-300">•</span>
-            <a
-              href={waAdminHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline"
-            >
-              <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
-              WhatsApp Admin
-            </a>
-          </div>
-        </div>
-      </footer>
+      {/* COMPACT LEGAL FOOTER: Copyright CV. Sulut Palakat Jaya (kiri) & Hak Pakai + S&K (kanan) */}
+      <AppLegalFooter context="public" className="shrink-0" />
 
       {/* MODAL 1: RINCIAN ISI PAKET */}
       {detailPkg && (
@@ -926,26 +899,26 @@ export function LandingLoginExperience({
           role="dialog"
           aria-modal="true"
           aria-labelledby="loginModalTitle"
-          className={`relative z-10 w-full max-w-md h-dvh bg-white border-l border-slate-200 flex flex-col justify-between p-6 sm:p-7 shadow-2xl overflow-y-auto transition-transform duration-250 ease-out ${
+          className={`relative z-10 w-full max-w-md h-dvh bg-white border-l border-slate-200 flex flex-col justify-between shadow-2xl overflow-hidden transition-transform duration-250 ease-out ${
             loginOpen ? 'translate-x-0' : 'translate-x-full'
           }`}
         >
-          <div>
-            {/* Modal Header */}
-            <div className="flex items-start justify-between gap-4 pb-5 border-b border-slate-200/80">
-              <div className="flex flex-col gap-2">
+          {/* Header Slide-Over Berwarna Seragam Royal Blue */}
+          <div className="shrink-0 bg-gradient-to-r from-blue-600 to-blue-700 text-white px-6 py-5 border-b border-blue-700/40">
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex flex-col gap-1.5">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-blue-700 text-white flex items-center justify-center shrink-0 shadow-sm shadow-blue-600/20">
-                    <Gift className="w-5 h-5" aria-hidden="true" />
+                  <div className="w-8 h-8 rounded-xl bg-white/15 ring-1 ring-white/25 text-white flex items-center justify-center shrink-0">
+                    <Gift className="w-4.5 h-4.5" aria-hidden="true" />
                   </div>
-                  <span className="text-base font-extrabold text-slate-900">{brandName}</span>
+                  <span className="text-sm font-extrabold text-white">{brandName}</span>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-white/15 text-blue-50 text-[10px] font-semibold">
+                    {periodLabel}
+                  </span>
                 </div>
-                <span className="inline-flex items-center gap-1.5 self-start px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-[11px] font-semibold">
-                  {periodLabel}
-                </span>
                 <h2
                   id="loginModalTitle"
-                  className="text-xl font-extrabold tracking-tight text-slate-900 mt-0.5"
+                  className="text-xl font-extrabold tracking-tight text-white mt-0.5"
                 >
                   {authMode === 'login'
                     ? 'Masuk Sistem'
@@ -953,7 +926,7 @@ export function LandingLoginExperience({
                       ? 'Aktivasi Akun Undangan'
                       : 'Reset Kata Sandi'}
                 </h2>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-blue-100">
                   {authMode === 'login'
                     ? 'Satu pintu masuk untuk Super Admin, Owner, Admin & Kolektor Lapangan'
                     : authMode === 'activate'
@@ -965,11 +938,15 @@ export function LandingLoginExperience({
                 type="button"
                 aria-label="Tutup panel masuk"
                 onClick={() => setLoginOpen(false)}
-                className="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-900 shrink-0 cursor-pointer"
+                className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-white/15 text-white transition-colors hover:bg-white/25 shrink-0 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto px-6 py-5 flex flex-col justify-between">
+            <div>
 
             {authError && (
               <div className="mt-4 p-3.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 flex items-start gap-2.5 text-xs leading-relaxed">
@@ -1182,6 +1159,7 @@ export function LandingLoginExperience({
               </span>
             </p>
           </footer>
+          </div>
         </aside>
       </div>
     </div>

@@ -450,9 +450,10 @@ export default function KolektorRewardPage() {
               Tarik Semua ({rupiah(withdrawable)})
             </button>
           </div>
-          <MoneyInput value={amount} onChange={setAmount} max={withdrawable} />
+          <MoneyInput tone="tinted" value={amount} onChange={setAmount} max={withdrawable} />
           <Textarea
             label="Catatan (Opsional)"
+            tone="tinted"
             rows={2}
             placeholder="Contoh: Mohon transfer ke rekening terdaftar"
             value={notes}

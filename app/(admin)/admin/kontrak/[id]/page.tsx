@@ -891,6 +891,7 @@ export default function AdminKontrakDetailPage() {
           </label>
           <Textarea
             label="Alasan Pembatalan Kontrak"
+            tone="tinted"
             required
             rows={3}
             placeholder="Contoh: Konsumen mengundurkan diri sebelum pengiriman"

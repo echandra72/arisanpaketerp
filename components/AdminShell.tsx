@@ -46,6 +46,7 @@ import {
 } from '@/lib/permissions';
 import { useSupabaseRealtime } from '@/lib/useRealtime';
 import { NotificationCenter } from '@/components/NotificationCenter';
+import { AppLegalFooter } from '@/components/AppLegalFooter';
 import {
   ComposeMessageModal,
   type ComposeMessagePreset,
@@ -964,6 +965,13 @@ export function AdminShell({
             </div>
           )}
         </main>
+
+        {/* Footer Resmi: Copyright CV. Sulut Palakat Jaya (kiri) & Hak Pakai Tenant + S&K (kanan) */}
+        <AppLegalFooter
+          context="admin"
+          tenantName={session.tenantName}
+          isSuperAdmin={isSuperAdmin}
+        />
       </div>
       </div>
 

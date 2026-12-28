@@ -825,6 +825,7 @@ export default function AdminPaketPage() {
       <Modal
         open={pkgModalOpen}
         onClose={() => !savingPkg && setPkgModalOpen(false)}
+        headerTone="primary"
         title={editingPkg ? `Ubah Paket ${editingPkg.code}` : 'Susun Paket Baru'}
         footer={
           <>
@@ -841,6 +842,7 @@ export default function AdminPaketPage() {
           {!editingPkg && !myTenantId && (
             <Select
               label="Tenant"
+              tone="tinted"
               required
               value={tenantId}
               onChange={(e) => setTenantId(e.target.value)}
@@ -848,20 +850,21 @@ export default function AdminPaketPage() {
             />
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Input label="Kode Paket" required placeholder="PKT-HMT" value={pkgCode} onChange={(e) => setPkgCode(e.target.value)} />
-            <Input label="Nama Paket" required placeholder="Paket Keluarga Natal" value={pkgName} onChange={(e) => setPkgName(e.target.value)} />
+            <Input label="Kode Paket" tone="tinted" required placeholder="PKT-HMT" value={pkgCode} onChange={(e) => setPkgCode(e.target.value)} />
+            <Input label="Nama Paket" tone="tinted" required placeholder="Paket Keluarga Natal" value={pkgName} onChange={(e) => setPkgName(e.target.value)} />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Select
               label="Periode / Musim"
+              tone="tinted"
               placeholder="Semua Periode"
               value={pkgPeriodId}
               onChange={(e) => setPkgPeriodId(e.target.value)}
               options={periods.map((p) => ({ value: p.id, label: `${p.name} (${p.code})` }))}
             />
-            <MoneyInput label="Diskon Bundling" value={pkgDiscount} onChange={setPkgDiscount} />
+            <MoneyInput label="Diskon Bundling" tone="tinted" value={pkgDiscount} onChange={setPkgDiscount} />
           </div>
-          <Textarea label="Deskripsi Paket" rows={2} value={pkgDesc} onChange={(e) => setPkgDesc(e.target.value)} />
+          <Textarea label="Deskripsi Paket" tone="tinted" rows={2} value={pkgDesc} onChange={(e) => setPkgDesc(e.target.value)} />
           <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
             <input
               type="checkbox"
