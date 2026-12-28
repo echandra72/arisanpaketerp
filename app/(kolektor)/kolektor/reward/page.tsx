@@ -60,7 +60,7 @@ interface TimelineItem {
  * - Header sapaan + bell + PWA badge
  * - Kartu hero hijau-mint SALDO REWARD SIAP CAIR + Total Terakumulasi + Sudah Dicairkan + tombol hijau "Ajukan Pencairan Reward"
  * - Filter pills (Semua, Tersedia, Pending, Dicairkan)
- * - Timeline riwayat komisi 7% & pencairan
+ * - Timeline riwayat komisi & pencairan
  * Tulis: HANYA via RPC rpc_request_reward_payout (idempotent). TANPA HPP!
  */
 export default function KolektorRewardPage() {
@@ -127,7 +127,7 @@ export default function KolektorRewardPage() {
 
   const withdrawable = summary?.withdrawable_balance ?? 0;
   const available = summary?.available_balance ?? 0;
-  const rewardRate = settings?.default_reward_rate ?? 0.07;
+  const rewardRate = shell?.collectorCustomRewardRate ?? settings?.default_reward_rate ?? 0.07;
 
   const currentMonthFull = new Intl.DateTimeFormat('id-ID', {
     timeZone: 'Asia/Jakarta',
@@ -240,7 +240,7 @@ export default function KolektorRewardPage() {
       {/* Greeting Header */}
       <KolektorGreetingHeader
         showPwaSquare
-        subtitle={`Reward ${persenDariRasio(rewardRate)}${shell?.collectorArea ? ` • Area: ${shell.collectorArea}` : ''}`}
+        subtitle={`Reward Kolektor (${persenDariRasio(rewardRate)})${shell?.collectorArea ? ` • Area: ${shell.collectorArea}` : ''}`}
       />
 
       {/* Mint-Green Hero Card: SALDO REWARD SIAP CAIR */}
@@ -302,10 +302,10 @@ export default function KolektorRewardPage() {
         </div>
       )}
 
-      {/* Section Title: Riwayat Reward (Komisi 7%) */}
+      {/* Section Title: Riwayat Reward Kolektor */}
       <div className="flex items-center gap-2.5 pt-1">
         <h2 className="text-base font-bold tracking-tight text-slate-900">
-          Riwayat Reward (Komisi {persenDariRasio(rewardRate)})
+          Riwayat Reward Kolektor
         </h2>
         <span className="rounded-full bg-slate-200/70 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
           {currentMonthFull}

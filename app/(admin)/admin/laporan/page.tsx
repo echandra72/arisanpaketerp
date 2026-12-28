@@ -636,7 +636,7 @@ export default function AdminLaporanPage() {
             <p className="mt-1 text-xs text-slate-500">{rupiah(totalWithdrawable)} siap tarik</p>
           </div>
           <div className="mt-3 border-t border-slate-100 pt-2.5 text-[11px] text-slate-400">
-            Ledger Komisi Kolektor (7%)
+            Ledger Komisi Kolektor
           </div>
         </div>
       </div>
@@ -896,7 +896,7 @@ export default function AdminLaporanPage() {
                   <th className="py-2.5 pr-3 text-center">Konsumen</th>
                   <th className="py-2.5 pr-3 text-right">Total Setoran</th>
                   <th className="py-2.5 pr-3 text-center">Tingkat Kelancaran</th>
-                  <th className="py-2.5 text-right">Reward 7%</th>
+                  <th className="py-2.5 text-right">Reward</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">

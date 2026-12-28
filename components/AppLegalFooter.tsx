@@ -3,6 +3,8 @@
 import * as React from 'react';
 import { Building2, FileText, ShieldCheck, Smartphone } from 'lucide-react';
 import {
+  APP_BUILD_NUMBER,
+  APP_COMMIT_SHA,
   APP_NAME,
   APP_VERSION,
   COLLECTOR_TERMS_SECTIONS,
@@ -67,7 +69,14 @@ export function AppLegalFooter({
             <span className="font-semibold text-slate-700">{COPYRIGHT_TEXT}</span>
             <span className="text-slate-300">•</span>
             <span className="text-slate-500">{APP_NAME}</span>
-            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+            <span
+              title={
+                APP_COMMIT_SHA
+                  ? `Build #${APP_BUILD_NUMBER} • Commit ${APP_COMMIT_SHA}`
+                  : `Build #${APP_BUILD_NUMBER}`
+              }
+              className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600"
+            >
               {APP_VERSION}
             </span>
           </div>
@@ -126,7 +135,14 @@ export function AppLegalFooter({
                 <strong>{COPYRIGHT_HOLDER}</strong> ({APP_VERSION}).
               </p>
             </div>
-            <span className="rounded-lg border border-emerald-200 bg-white px-2.5 py-1 font-mono text-[11px] font-bold text-emerald-700">
+            <span
+              title={
+                APP_COMMIT_SHA
+                  ? `Build #${APP_BUILD_NUMBER} • Commit ${APP_COMMIT_SHA}`
+                  : `Build #${APP_BUILD_NUMBER}`
+              }
+              className="rounded-lg border border-emerald-200 bg-white px-2.5 py-1 font-mono text-[11px] font-bold text-emerald-700"
+            >
               {APP_VERSION}
             </span>
           </div>

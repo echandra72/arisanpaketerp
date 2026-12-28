@@ -24,6 +24,7 @@ import {
   fetchProducts,
   fetchTenants,
 } from '@/lib/queries';
+import { recordProductPriceRpc } from '@/lib/rpc';
 import {
   deleteProductImage,
   getSignedProductImageUrls,
@@ -258,14 +259,15 @@ export default function AdminMasterBarangPage() {
     setApplyingSim(true);
     try {
       const supabase = createClient();
-      const { error: updErr } = await supabase
-        .from('products')
-        .update({ current_cost_price: simNewCost })
-        .eq('id', simProduct.id);
-      if (updErr) throw new Error(updErr.message);
+      const normalizedCost = Math.trunc(simNewCost);
+      await recordProductPriceRpc(supabase, {
+        p_product_id: simProduct.id,
+        p_new_cost_price: normalizedCost,
+        p_reason: 'Penyesuaian cepat via Simulator Harga',
+      });
       toast.success(
         `Harga modal ${simProduct.name} diperbarui`,
-        `HPP baru ${rupiah(simNewCost)} otomatis tercatat di product_price_history.`
+        `HPP baru ${rupiah(normalizedCost)} tercatat di riwayat harga beserta alasan audit.`
       );
       setSimProduct(null);
       await load();

@@ -450,11 +450,11 @@ export default function AdminDashboardPage() {
           </CardBody>
         </Card>
 
-        {/* KPI 4: Reward 7% Siap Cair */}
+        {/* KPI 4: Reward Kolektor Siap Cair */}
         <Card className="hover:border-slate-300 transition-colors">
           <CardBody className="p-5 flex flex-col justify-between h-full">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-600">Reward 7% Siap Cair</span>
+              <span className="text-xs font-semibold text-slate-600">Reward Kolektor Siap Cair</span>
               <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
                 <Gift className="h-4 w-4" />
               </span>
@@ -465,7 +465,7 @@ export default function AdminDashboardPage() {
             <div className="mt-3 space-y-1.5">
               <p className="text-xs text-slate-500">Kolektor Siap Tarik ({scopedRewards.length} kolektor)</p>
               <span className="inline-block rounded-full bg-violet-50 px-2.5 py-0.5 text-[11px] font-semibold text-violet-700">
-                7% dari Nominal Terbayar
+                Komisi dari nominal terbayar
               </span>
             </div>
           </CardBody>

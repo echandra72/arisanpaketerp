@@ -10,13 +10,14 @@ export default async function KolektorLayout({ children }: { children: React.Rea
 
   let collectorArea: string | null = null;
   let collectorCode: string | null = null;
+  let collectorCustomRewardRate: number | null = null;
   let overdueCount = 0;
 
   if (session.profile.collector_id) {
     const [{ data: col }, { count }] = await Promise.all([
       supabase
         .from('collectors')
-        .select('address, collector_code')
+        .select('address, collector_code, custom_reward_rate')
         .eq('id', session.profile.collector_id)
         .maybeSingle(),
       supabase
@@ -28,6 +29,7 @@ export default async function KolektorLayout({ children }: { children: React.Rea
     ]);
     collectorArea = col?.address ?? null;
     collectorCode = col?.collector_code ?? null;
+    collectorCustomRewardRate = col?.custom_reward_rate ?? null;
     overdueCount = count ?? 0;
   }
 
@@ -36,6 +38,7 @@ export default async function KolektorLayout({ children }: { children: React.Rea
       session={session}
       collectorArea={collectorArea}
       collectorCode={collectorCode}
+      collectorCustomRewardRate={collectorCustomRewardRate}
       overdueCount={overdueCount}
     >
       {children}

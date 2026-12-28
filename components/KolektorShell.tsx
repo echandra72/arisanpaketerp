@@ -36,6 +36,7 @@ export interface KolektorShellContextValue {
   session: SessionProfile;
   collectorArea: string | null;
   collectorCode: string | null;
+  collectorCustomRewardRate: number | null;
   overdueCount: number;
   unreadMessageCount: number;
   totalBadgeCount: number;
@@ -63,12 +64,14 @@ export function KolektorShell({
   session,
   collectorArea,
   collectorCode,
+  collectorCustomRewardRate,
   overdueCount,
   children,
 }: {
   session: SessionProfile;
   collectorArea: string | null;
   collectorCode: string | null;
+  collectorCustomRewardRate: number | null;
   overdueCount: number;
   children: React.ReactNode;
 }) {
@@ -169,6 +172,7 @@ export function KolektorShell({
       session,
       collectorArea,
       collectorCode,
+      collectorCustomRewardRate,
       overdueCount: notifState.overdueCount,
       unreadMessageCount: notifState.unreadMessages,
       totalBadgeCount: notifState.totalBadgeCount,
@@ -184,6 +188,7 @@ export function KolektorShell({
       session,
       collectorArea,
       collectorCode,
+      collectorCustomRewardRate,
       notifState,
       openNotifications,
       openComposeMessage,

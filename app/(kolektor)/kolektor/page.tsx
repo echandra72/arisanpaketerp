@@ -137,7 +137,7 @@ export default function KolektorHomePage() {
   if (loading) return <Spinner label="Memuat beranda kolektor..." />;
   if (error) return <ErrorBanner message={error} onRetry={load} />;
 
-  const rewardRate = settings?.default_reward_rate ?? 0.07;
+  const rewardRate = shell?.collectorCustomRewardRate ?? settings?.default_reward_rate ?? 0.07;
   const totalCollected = subs.reduce((sum, s) => sum + (s.total_principal_paid ?? 0), 0);
   const totalContractValue = subs.reduce((sum, s) => sum + (s.total_package_price ?? 0), 0);
   const progressPct =
@@ -163,9 +163,14 @@ export default function KolektorHomePage() {
         href="/kolektor/reward"
         className="block rounded-2xl border border-emerald-200/90 bg-gradient-to-br from-[#ECFDF5] via-[#E8FBF2] to-[#F0FDF9] p-4 shadow-xs transition-all hover:border-emerald-300"
       >
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-800">
-          <Award className="h-4 w-4 text-emerald-600" />
-          <span>Reward {persenDariRasio(rewardRate)} Terkumpul (Tersedia)</span>
+        <div className="flex items-center justify-between gap-2 text-xs font-semibold text-emerald-800">
+          <div className="flex items-center gap-1.5">
+            <Award className="h-4 w-4 text-emerald-600" />
+            <span>Reward Kolektor Terkumpul (Tersedia)</span>
+          </div>
+          <span className="shrink-0 rounded-full bg-white/80 px-2 py-0.5 text-[10.5px] font-bold text-emerald-700 ring-1 ring-emerald-200/80">
+            Tarif {persenDariRasio(rewardRate)}
+          </span>
         </div>
 
         <p className="mt-1.5 font-mono text-3xl font-extrabold tracking-tight text-emerald-800 tabular-nums">

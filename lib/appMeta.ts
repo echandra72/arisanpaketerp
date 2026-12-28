@@ -1,9 +1,21 @@
 /**
- * Metadata resmi aplikasi Arisan Paket ERP — Pemegang Hak Cipta & Lisensi Hak Pakai.
+ * Metadata resmi aplikasi Arisan Paket ERP — Versi Build Otomatis, Pemegang Hak Cipta & Lisensi Hak Pakai.
+ * Format versi: v1.<urutan_build_commit>.<tahun_build_WIB> (diisi otomatis dari next.config.ts saat build).
  */
-export const APP_VERSION = 'v1.0.0';
+export const APP_MAJOR = process.env.NEXT_PUBLIC_APP_MAJOR || '1';
+export const APP_BUILD_NUMBER = process.env.NEXT_PUBLIC_APP_BUILD_NUMBER || '1';
+export const APP_BUILD_YEAR = process.env.NEXT_PUBLIC_APP_BUILD_YEAR || '2026';
+export const APP_COMMIT_SHA = process.env.NEXT_PUBLIC_APP_COMMIT_SHA || '';
+export const APP_VERSION =
+  process.env.NEXT_PUBLIC_APP_VERSION ||
+  `v${APP_MAJOR}.${APP_BUILD_NUMBER}.${APP_BUILD_YEAR}`;
 export const APP_NAME = 'Arisan Paket ERP';
-export const COPYRIGHT_YEAR = '2026';
+export const COPYRIGHT_START_YEAR = 2026;
+const parsedBuildYear = Number.parseInt(APP_BUILD_YEAR, 10);
+export const COPYRIGHT_YEAR =
+  Number.isFinite(parsedBuildYear) && parsedBuildYear > COPYRIGHT_START_YEAR
+    ? `${COPYRIGHT_START_YEAR}–${parsedBuildYear}`
+    : String(COPYRIGHT_START_YEAR);
 export const COPYRIGHT_HOLDER = 'CV. Sulut Palakat Jaya';
 export const COPYRIGHT_TEXT = `© ${COPYRIGHT_YEAR} ${COPYRIGHT_HOLDER}`;
 
