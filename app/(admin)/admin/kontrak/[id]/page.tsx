@@ -3,10 +3,22 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Ban, CalendarClock, CheckCircle2, HandHeart, History, Info, PlusCircle, Truck } from 'lucide-react';
+import {
+  ArrowLeft,
+  Ban,
+  CalendarClock,
+  ExternalLink,
+  HandHeart,
+  History,
+  PlusCircle,
+  RotateCcw,
+  Truck,
+  Wallet,
+} from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import {
   fetchArisanPeriods,
+  fetchCreditMovementsBySubscription,
   fetchFeeWaiversBySubscription,
   fetchInstallmentAgingBySubscription,
   fetchPayments,
@@ -15,15 +27,29 @@ import {
   fetchSubscriptionOverviewById,
   fetchSubscriptionsByConsumer,
 } from '@/lib/queries';
-import { cancelSubscriptionRpc, waiveInstallmentLateFeeRpc } from '@/lib/rpc';
-import { rupiah, tanggalJamWIB, tanggalWIB } from '@/lib/format';
-import { FULFILLMENT_STATUS_LABELS, PAYMENT_METHOD_LABELS, SUBSCRIPTION_STATUS_LABELS } from '@/lib/constants';
+import {
+  cancelSubscriptionRpc,
+  refundCreditBalanceRpc,
+  waiveInstallmentLateFeeRpc,
+} from '@/lib/rpc';
+import { getSignedProofUrl, uploadProofFile } from '@/lib/storage';
+import { generateUuid, rupiah, tanggalJamWIB, tanggalWIB } from '@/lib/format';
+import {
+  CREDIT_MOVEMENT_TYPE_LABELS,
+  FULFILLMENT_STATUS_LABELS,
+  PAYMENT_METHOD_LABELS,
+  REFUND_METHOD_LABELS,
+  SUBSCRIPTION_STATUS_LABELS,
+} from '@/lib/constants';
 import type {
   ArisanPeriod,
+  CreditMovementType,
   FulfillmentStatus,
   InstallmentFeeWaiver,
   InstallmentRescheduleLog,
   Payment,
+  RefundMethod,
+  SubscriptionCreditMovement,
   SubscriptionItem,
   VInstallmentAging,
   VSubscriptionOverview,
@@ -37,6 +63,7 @@ import {
   ConfirmDialog,
   EmptyState,
   ErrorBanner,
+  Modal,
   Select,
   Spinner,
   Table,
@@ -55,7 +82,9 @@ import {
   PaymentStatusBadge,
   SubscriptionStatusBadge,
 } from '@/components/AgingBadge';
+import { useAdminTenant } from '@/components/AdminShell';
 import { MoneyInput } from '@/components/MoneyInput';
+import { ProofUploader } from '@/components/ProofUploader';
 import { RescheduleInstallmentsModal } from '@/components/RescheduleInstallmentsModal';
 import { RupiahCell } from '@/components/RupiahCell';
 import { UsageGuideBanner, UsageGuideToggleButton } from '@/components/UsageGuide';
@@ -75,6 +104,8 @@ export default function AdminKontrakDetailPage() {
   const router = useRouter();
   const subscriptionId = params.id;
   const toast = useToast();
+  const { session } = useAdminTenant();
+  const isAdminRole = ['super_admin', 'owner', 'admin'].includes(session?.profile.role ?? '');
 
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -85,6 +116,7 @@ export default function AdminKontrakDetailPage() {
   const [installments, setInstallments] = React.useState<VInstallmentAging[]>([]);
   const [waivers, setWaivers] = React.useState<InstallmentFeeWaiver[]>([]);
   const [rescheduleLogs, setRescheduleLogs] = React.useState<InstallmentRescheduleLog[]>([]);
+  const [creditMovements, setCreditMovements] = React.useState<SubscriptionCreditMovement[]>([]);
   const [payments, setPayments] = React.useState<Payment[]>([]);
 
   // Fulfillment update (kolom non-finansial)
@@ -101,6 +133,16 @@ export default function AdminKontrakDetailPage() {
   const [rescheduleOpen, setRescheduleOpen] = React.useState(false);
   const [rescheduleInstId, setRescheduleInstId] = React.useState<string | null>(null);
 
+  // Modal Refund Saldo Kredit (ME-4a — via rpc_refund_credit_balance)
+  const [refundOpen, setRefundOpen] = React.useState(false);
+  const [refundAmount, setRefundAmount] = React.useState(0);
+  const [refundMethod, setRefundMethod] = React.useState<RefundMethod>('transfer');
+  const [refundProofFile, setRefundProofFile] = React.useState<File | null>(null);
+  const [refundReason, setRefundReason] = React.useState('');
+  const [refundSaving, setRefundSaving] = React.useState(false);
+  const [openingProofId, setOpeningProofId] = React.useState<string | null>(null);
+  const refundIdempotencyRef = React.useRef<string>(generateUuid());
+
   // Modal batalkan kontrak
   const [cancelOpen, setCancelOpen] = React.useState(false);
   const [cancelReason, setCancelReason] = React.useState('');
@@ -114,21 +156,24 @@ export default function AdminKontrakDetailPage() {
     }
     try {
       const supabase = createClient();
-      const [subData, itemList, instList, waiverList, rescheduleList, payList, perList] = await Promise.all([
-        fetchSubscriptionOverviewById(supabase, subscriptionId),
-        fetchSubscriptionItemsAdmin(supabase, subscriptionId),
-        fetchInstallmentAgingBySubscription(supabase, subscriptionId),
-        fetchFeeWaiversBySubscription(supabase, subscriptionId),
-        fetchRescheduleLogsBySubscription(supabase, subscriptionId),
-        fetchPayments(supabase, { subscriptionId }),
-        fetchArisanPeriods(supabase),
-      ]);
+      const [subData, itemList, instList, waiverList, rescheduleList, creditList, payList, perList] =
+        await Promise.all([
+          fetchSubscriptionOverviewById(supabase, subscriptionId),
+          fetchSubscriptionItemsAdmin(supabase, subscriptionId),
+          fetchInstallmentAgingBySubscription(supabase, subscriptionId),
+          fetchFeeWaiversBySubscription(supabase, subscriptionId),
+          fetchRescheduleLogsBySubscription(supabase, subscriptionId),
+          fetchCreditMovementsBySubscription(supabase, subscriptionId),
+          fetchPayments(supabase, { subscriptionId }),
+          fetchArisanPeriods(supabase),
+        ]);
       setSub(subData);
       if (subData?.fulfillment_status) setFulfillment(subData.fulfillment_status);
       setItems(itemList);
       setInstallments(instList);
       setWaivers(waiverList);
       setRescheduleLogs(rescheduleList);
+      setCreditMovements(creditList);
       setPayments(payList);
       setPeriods(perList);
 
@@ -150,7 +195,14 @@ export default function AdminKontrakDetailPage() {
   }, [load]);
 
   useSupabaseRealtime(
-    ['subscriptions', 'installments', 'installment_fee_waivers', 'installment_reschedule_logs', 'payments'],
+    [
+      'subscriptions',
+      'installments',
+      'installment_fee_waivers',
+      'installment_reschedule_logs',
+      'subscription_credit_movements',
+      'payments',
+    ],
     () => {
       void load(true);
     }
@@ -215,9 +267,13 @@ export default function AdminKontrakDetailPage() {
         p_reason: cancelReason.trim(),
         p_reverse_rewards: reverseRewards,
       });
+      const extraZeroed =
+        res.credit_zeroed && res.credit_zeroed > 0
+          ? ` • Saldo kredit dinolkan: ${rupiah(res.credit_zeroed)}`
+          : '';
       toast.success(
         `Kontrak ${res.contract_number} dibatalkan`,
-        `Setoran pending ditolak: ${res.rejected_pending_count} • Reward di-reverse: ${rupiah(res.total_reward_reversed)}.`
+        `Setoran pending ditolak: ${res.rejected_pending_count} • Reward di-reverse: ${rupiah(res.total_reward_reversed)}${extraZeroed}.`
       );
       setCancelOpen(false);
       setCancelReason('');
@@ -226,6 +282,104 @@ export default function AdminKontrakDetailPage() {
       toast.error('Gagal membatalkan kontrak', err instanceof Error ? err.message : 'Terjadi kesalahan.');
     } finally {
       setActionLoading(false);
+    }
+  };
+
+  const openRefundModal = () => {
+    const balance = Math.trunc(sub?.credit_balance ?? 0);
+    if (balance <= 0) return;
+    setRefundAmount(balance);
+    setRefundMethod('transfer');
+    setRefundProofFile(null);
+    setRefundReason('');
+    refundIdempotencyRef.current = generateUuid();
+    setRefundOpen(true);
+  };
+
+  const refundNeedsProof = refundMethod !== 'cash';
+
+  const handleRefundCredit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sub?.subscription_id || !sub.tenant_id) return;
+    const maxBalance = Math.trunc(sub.credit_balance ?? 0);
+    const normalizedAmount = Math.trunc(refundAmount);
+    if (normalizedAmount <= 0 || normalizedAmount > maxBalance) {
+      toast.error(
+        'Nominal refund tidak valid',
+        `Masukkan nominal antara Rp 1 hingga ${rupiah(maxBalance)}.`
+      );
+      return;
+    }
+    if (refundNeedsProof && !refundProofFile) {
+      toast.error(
+        'Bukti pengembalian wajib dilampirkan',
+        'Metode non-tunai (Transfer / QRIS / Lainnya) wajib melampirkan bukti transfer.'
+      );
+      return;
+    }
+
+    setRefundSaving(true);
+    try {
+      const supabase = createClient();
+      let proofPath: string | undefined;
+      if (refundProofFile) {
+        proofPath = await uploadProofFile(
+          supabase,
+          sub.tenant_id,
+          sub.collector_id ?? 'refund',
+          refundProofFile,
+          'refund'
+        );
+      }
+
+      const res = await refundCreditBalanceRpc(supabase, {
+        p_subscription_id: sub.subscription_id,
+        p_amount: normalizedAmount,
+        p_refund_method: refundMethod,
+        p_proof_path: proofPath,
+        p_reason: refundReason.trim() || undefined,
+        p_idempotency_key: refundIdempotencyRef.current,
+      });
+
+      refundIdempotencyRef.current = generateUuid();
+      if (res.status === 'already_processed') {
+        toast.info(
+          'Permintaan refund sudah diproses sebelumnya',
+          `Nominal ${rupiah(res.amount)} sudah tercatat pada ledger mutasi kredit.`
+        );
+      } else {
+        toast.success(
+          'Refund saldo kredit berhasil dicatat',
+          `Dikembalikan ${rupiah(res.amount)} (${REFUND_METHOD_LABELS[refundMethod]}) • Sisa saldo kredit: ${rupiah(res.credit_balance_after ?? 0)}.`
+        );
+      }
+      setRefundOpen(false);
+      setRefundProofFile(null);
+      setRefundReason('');
+      await load();
+    } catch (err) {
+      toast.error(
+        'Gagal memproses refund saldo kredit',
+        err instanceof Error ? err.message : 'Terjadi kesalahan.'
+      );
+    } finally {
+      setRefundSaving(false);
+    }
+  };
+
+  const handleOpenCreditProof = async (movementId: string, proofPath: string) => {
+    setOpeningProofId(movementId);
+    try {
+      const supabase = createClient();
+      const signedUrl = await getSignedProofUrl(supabase, proofPath, 120);
+      window.open(signedUrl, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      toast.error(
+        'Gagal membuka bukti refund',
+        err instanceof Error ? err.message : 'Tautan tidak tersedia.'
+      );
+    } finally {
+      setOpeningProofId(null);
     }
   };
 
@@ -467,20 +621,30 @@ export default function AdminKontrakDetailPage() {
         </Card>
       </div>
 
-      {/* Saldo Kredit Kelebihan Bayar — READ ONLY sesuai Aturan #6 */}
+      {/* Saldo Kredit Kelebihan Bayar (ME-4a — Refund auditable via rpc_refund_credit_balance) */}
       {(sub.credit_balance ?? 0) > 0 && (
-        <div className="flex items-start gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
-          <Info className="h-5 w-5 text-sky-600 shrink-0 mt-0.5" />
-          <div>
-            <p className="font-semibold">
-              Saldo Kredit Kelebihan Bayar (Read-Only):{' '}
-              <span className="font-mono">{rupiah(sub.credit_balance)}</span>
-            </p>
-            <p className="text-xs text-sky-800 mt-0.5">
-              Berasal dari kelebihan bayar yang diterima saat verifikasi. Saldo ini bersifat read-only pada
-              Fase 1 (pengembalian / pemakaian otomatis dijadwalkan pada Fase 2).
-            </p>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50/90 px-4 py-3.5 text-sm text-sky-950 shadow-2xs">
+          <div className="flex items-start gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700 mt-0.5">
+              <Wallet className="h-4.5 w-4.5" />
+            </span>
+            <div>
+              <p className="font-bold">
+                Saldo Kredit Kelebihan Bayar:{' '}
+                <span className="font-mono text-sky-800">{rupiah(sub.credit_balance)}</span>
+              </p>
+              <p className="text-xs text-sky-800/90 mt-0.5">
+                Berasal dari kelebihan bayar terverifikasi pada kontrak ini. Pengembalian (refund)
+                dicatat otomatis di ledger mutasi kredit via RPC resmi.
+              </p>
+            </div>
           </div>
+          {isAdminRole && (
+            <Button type="button" onClick={openRefundModal}>
+              <RotateCcw className="h-4 w-4" />
+              Refund Saldo Kredit
+            </Button>
+          )}
         </div>
       )}
 
@@ -733,20 +897,49 @@ export default function AdminKontrakDetailPage() {
                   <Tr>
                     <Th>Waktu &amp; Alasan</Th>
                     <Th align="right">Nominal Dibebaskan</Th>
+                    <Th>Status</Th>
                   </Tr>
                 </Thead>
                 <Tbody>
-                  {waivers.map((w) => (
-                    <Tr key={w.id}>
-                      <Td>
-                        <p className="text-xs font-medium text-slate-800">{w.reason}</p>
-                        <p className="text-[11px] text-slate-500">{tanggalJamWIB(w.waived_at)}</p>
-                      </Td>
-                      <Td align="right">
-                        <RupiahCell amount={w.waived_amount} className="text-emerald-700 font-semibold" />
-                      </Td>
-                    </Tr>
-                  ))}
+                  {waivers.map((w) => {
+                    const isReversed = Boolean(w.reversed_at);
+                    return (
+                      <Tr key={w.id} className={isReversed ? 'bg-rose-50/30' : ''}>
+                        <Td>
+                          <p className="text-xs font-medium text-slate-800">{w.reason}</p>
+                          <p className="text-[11px] text-slate-500">
+                            {tanggalJamWIB(w.waived_at)} •{' '}
+                            <span>{w.payment_id ? 'Saat Verifikasi Setoran' : 'Manual'}</span>
+                          </p>
+                          {isReversed && w.reversal_reason && (
+                            <p className="mt-0.5 text-[11px] text-rose-600">{w.reversal_reason}</p>
+                          )}
+                        </Td>
+                        <Td align="right">
+                          <RupiahCell
+                            amount={w.waived_amount}
+                            className={
+                              isReversed
+                                ? 'text-slate-400 line-through font-semibold'
+                                : 'text-emerald-700 font-semibold'
+                            }
+                          />
+                        </Td>
+                        <Td>
+                          {isReversed ? (
+                            <Badge
+                              tone="danger"
+                              title={w.reversal_reason ?? 'Dibatalkan oleh reversal setoran'}
+                            >
+                              Dibatalkan (Reversal)
+                            </Badge>
+                          ) : (
+                            <Badge tone="success">Aktif</Badge>
+                          )}
+                        </Td>
+                      </Tr>
+                    );
+                  })}
                 </Tbody>
               </Table>
             )}
@@ -797,6 +990,184 @@ export default function AdminKontrakDetailPage() {
           )}
         </CardBody>
       </Card>
+
+      {/* Riwayat Mutasi Kredit (ME-4a — subscription_credit_movements, created_at DESC) */}
+      <Card>
+        <CardHeader
+          title="Riwayat Mutasi Kredit"
+          subtitle="Sumber: subscription_credit_movements (immutable ledger — saldo kelebihan bayar & refund)"
+          action={
+            <div className="flex items-center gap-2">
+              <span className="rounded-lg bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800 border border-sky-200/80">
+                Saldo Saat Ini: <strong className="font-mono">{rupiah(sub.credit_balance ?? 0)}</strong>
+              </span>
+              {(sub.credit_balance ?? 0) > 0 && isAdminRole && (
+                <Button size="sm" type="button" onClick={openRefundModal}>
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Refund Saldo Kredit
+                </Button>
+              )}
+            </div>
+          }
+        />
+        <CardBody className="p-0">
+          {creditMovements.length === 0 ? (
+            <div className="p-5 text-center text-xs text-slate-500">
+              Belum ada mutasi saldo kredit pada kontrak ini.
+            </div>
+          ) : (
+            <Table>
+              <Thead>
+                <Tr>
+                  <Th>Tanggal (WIB)</Th>
+                  <Th>Jenis</Th>
+                  <Th align="right">Nominal</Th>
+                  <Th>Metode</Th>
+                  <Th>Alasan</Th>
+                </Tr>
+              </Thead>
+              <Tbody>
+                {creditMovements.map((m) => {
+                  const isPos = m.amount > 0;
+                  const typeTone: Record<
+                    CreditMovementType,
+                    'success' | 'danger' | 'warning' | 'info' | 'neutral'
+                  > = {
+                    credit_in: 'success',
+                    credit_reversed: 'danger',
+                    refund_out: 'info',
+                    apply_out: 'warning',
+                    adjustment: 'neutral',
+                  };
+                  return (
+                    <Tr key={m.id}>
+                      <Td className="text-xs text-slate-500 whitespace-nowrap">
+                        {tanggalJamWIB(m.created_at)}
+                      </Td>
+                      <Td>
+                        <Badge tone={typeTone[m.movement_type]}>
+                          {CREDIT_MOVEMENT_TYPE_LABELS[m.movement_type]}
+                        </Badge>
+                      </Td>
+                      <Td align="right" className="font-mono tabular-nums font-semibold">
+                        <span className={isPos ? 'text-emerald-700' : 'text-rose-600'}>
+                          {isPos ? `+${rupiah(m.amount)}` : `-${rupiah(Math.abs(m.amount))}`}
+                        </span>
+                      </Td>
+                      <Td className="text-xs text-slate-700 whitespace-nowrap">
+                        <div className="inline-flex items-center gap-2">
+                          <span>
+                            {m.refund_method ? REFUND_METHOD_LABELS[m.refund_method] : '—'}
+                          </span>
+                          {m.proof_path && (
+                            <button
+                              type="button"
+                              disabled={openingProofId === m.id}
+                              onClick={() => handleOpenCreditProof(m.id, m.proof_path!)}
+                              className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 cursor-pointer disabled:opacity-50"
+                            >
+                              <ExternalLink className="h-3 w-3" />
+                              {openingProofId === m.id ? 'Membuka...' : 'Bukti'}
+                            </button>
+                          )}
+                        </div>
+                      </Td>
+                      <Td className="text-xs text-slate-700">{m.reason || '—'}</Td>
+                    </Tr>
+                  );
+                })}
+              </Tbody>
+            </Table>
+          )}
+        </CardBody>
+      </Card>
+
+      {/* Modal Refund Saldo Kredit (ME-4a) */}
+      <Modal
+        open={refundOpen}
+        onClose={() => !refundSaving && setRefundOpen(false)}
+        headerTone="primary"
+        title="Refund Saldo Kredit Konsumen"
+        subtitle={`${sub.contract_number} • ${sub.consumer_name} — Saldo tersedia: ${rupiah(sub.credit_balance ?? 0)}`}
+        maxWidth="md"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setRefundOpen(false)} disabled={refundSaving}>
+              Batal
+            </Button>
+            <Button
+              type="submit"
+              form="form-refund-credit"
+              loading={refundSaving}
+              disabled={
+                Math.trunc(refundAmount) <= 0 ||
+                Math.trunc(refundAmount) > Math.trunc(sub.credit_balance ?? 0) ||
+                (refundNeedsProof && !refundProofFile)
+              }
+            >
+              <RotateCcw className="h-4 w-4" />
+              Proses Refund Saldo
+            </Button>
+          </>
+        }
+      >
+        <form id="form-refund-credit" onSubmit={handleRefundCredit} className="space-y-4">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-slate-700">Nominal Refund</span>
+              <button
+                type="button"
+                onClick={() => setRefundAmount(Math.trunc(sub.credit_balance ?? 0))}
+                className="font-semibold text-blue-600 hover:underline cursor-pointer"
+              >
+                Refund Semua ({rupiah(sub.credit_balance ?? 0)})
+              </button>
+            </div>
+            <MoneyInput
+              tone="tinted"
+              value={refundAmount}
+              onChange={(val) => setRefundAmount(Math.trunc(val))}
+              max={Math.trunc(sub.credit_balance ?? 0)}
+              required
+            />
+          </div>
+
+          <Select
+            label="Metode Pengembalian"
+            tone="tinted"
+            required
+            value={refundMethod}
+            onChange={(e) => {
+              const next = e.target.value as RefundMethod;
+              setRefundMethod(next);
+            }}
+            options={(['transfer', 'qris', 'cash', 'other'] as RefundMethod[]).map((m) => ({
+              value: m,
+              label: REFUND_METHOD_LABELS[m],
+            }))}
+          />
+
+          <ProofUploader
+            file={refundProofFile}
+            onChange={setRefundProofFile}
+            required={refundNeedsProof}
+            label={
+              refundNeedsProof
+                ? 'Bukti Transfer / Pengembalian (Wajib untuk Non-Tunai)'
+                : 'Bukti Kwitansi Tunai (Opsional)'
+            }
+          />
+
+          <Textarea
+            label="Alasan / Catatan Refund (Opsional)"
+            tone="tinted"
+            rows={2}
+            placeholder="Contoh: Pengembalian kelebihan transfer akhir periode ke rekening konsumen"
+            value={refundReason}
+            onChange={(e) => setRefundReason(e.target.value)}
+          />
+        </form>
+      </Modal>
 
       {/* Modal Atur / Ubah Jadwal Cicilan (Audit-Safe) */}
       {sub.subscription_id && (

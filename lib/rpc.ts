@@ -12,6 +12,8 @@ import type {
   PreparePackageDeliveriesResult,
   ProcessPayoutResult,
   ReceivePurchaseOrderResult,
+  RefundCreditResult,
+  RefundMethod,
   RejectPaymentResult,
   RescheduleInstallmentsResult,
   RescheduleMode,
@@ -546,4 +548,32 @@ export async function rescheduleInstallmentsRpc(
     throw formatDbError(error?.message, 'Gagal mengubah jadwal jatuh tempo cicilan.');
   }
   return data as unknown as RescheduleInstallmentsResult;
+}
+
+/**
+ * 23. rpc_refund_credit_balance — Refund saldo kelebihan bayar konsumen (credit_balance) secara auditable & idempotent.
+ */
+export async function refundCreditBalanceRpc(
+  supabase: SupabaseClient<Database>,
+  params: {
+    p_subscription_id: string;
+    p_amount: number;
+    p_refund_method?: RefundMethod;
+    p_proof_path?: string;
+    p_reason?: string;
+    p_idempotency_key?: string;
+  }
+): Promise<RefundCreditResult> {
+  const { data, error } = await supabase.rpc('rpc_refund_credit_balance', {
+    p_subscription_id: params.p_subscription_id,
+    p_amount: Math.trunc(params.p_amount),
+    p_refund_method: params.p_refund_method ?? 'transfer',
+    p_proof_path: params.p_proof_path,
+    p_reason: params.p_reason?.trim() || undefined,
+    p_idempotency_key: params.p_idempotency_key ?? generateUuid(),
+  });
+  if (error || !data) {
+    throw formatDbError(error?.message, 'Gagal me-refund saldo kredit.');
+  }
+  return data as unknown as RefundCreditResult;
 }

@@ -15,6 +15,8 @@ export type PaymentMethod = Enums<'payment_method_enum'>;
 export type PaymentStatus = Enums<'payment_status_enum'>;
 export type RewardEntryType = Enums<'reward_entry_type_enum'>;
 export type PayoutStatus = Enums<'payout_status_enum'>;
+export type CreditMovementType = Enums<'credit_movement_type_enum'>;
+export type RefundMethod = Enums<'refund_method_enum'>;
 
 // Table Row types
 export type Tenant = Tables<'tenants'>;
@@ -33,6 +35,7 @@ export type SubscriptionItem = Tables<'subscription_items'>;
 export type Installment = Tables<'installments'>;
 export type InstallmentFeeWaiver = Tables<'installment_fee_waivers'>;
 export type InstallmentRescheduleLog = Tables<'installment_reschedule_logs'>;
+export type SubscriptionCreditMovement = Tables<'subscription_credit_movements'>;
 export type Payment = Tables<'payments'>;
 export type PaymentAllocation = Tables<'payment_allocations'>;
 export type RewardPayout = Tables<'reward_payouts'>;
@@ -95,6 +98,7 @@ export interface ReversePaymentResult {
   receipt_number: string;
   status: 'reversed';
   reward_reversed: number;
+  late_fee_waiver_reversed?: number;
   reason: string;
 }
 
@@ -110,7 +114,16 @@ export interface CancelSubscriptionResult {
   status: 'cancelled';
   rejected_pending_count: number;
   total_reward_reversed: number;
+  credit_zeroed?: number;
 }
+
+export type RefundCreditResult = {
+  status: 'refunded' | 'already_processed';
+  subscription_id?: string;
+  amount: number;
+  credit_balance_after?: number;
+  movement_id?: string;
+};
 
 export interface ProcessPayoutResult {
   payout_id: string;

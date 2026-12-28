@@ -599,7 +599,11 @@ export type Database = {
         Row: {
           id: string
           installment_id: string
+          payment_id: string | null
           reason: string
+          reversal_reason: string | null
+          reversed_at: string | null
+          reversed_by: string | null
           subscription_id: string
           tenant_id: string
           waived_amount: number
@@ -610,7 +614,11 @@ export type Database = {
         Insert: {
           id?: string
           installment_id: string
+          payment_id?: string | null
           reason: string
+          reversal_reason?: string | null
+          reversed_at?: string | null
+          reversed_by?: string | null
           subscription_id: string
           tenant_id: string
           waived_amount: number
@@ -620,7 +628,11 @@ export type Database = {
         Update: {
           id?: string
           installment_id?: string
+          payment_id?: string | null
           reason?: string
+          reversal_reason?: string | null
+          reversed_at?: string | null
+          reversed_by?: string | null
           subscription_id?: string
           tenant_id?: string
           waived_amount?: number
@@ -641,6 +653,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "v_installment_aging"
             referencedColumns: ["tenant_id", "installment_id"]
+          },
+          {
+            foreignKeyName: "fk_fee_waivers_payment"
+            columns: ["tenant_id", "payment_id"]
+            isOneToOne: false
+            referencedRelation: "payments"
+            referencedColumns: ["tenant_id", "id"]
           },
           {
             foreignKeyName: "fk_fee_waivers_subscription"
@@ -1945,6 +1964,97 @@ export type Database = {
           },
         ]
       }
+      subscription_credit_movements: {
+        Row: {
+          amount: number
+          created_at: string
+          created_by: string | null
+          id: string
+          idempotency_key: string | null
+          movement_type: Database["public"]["Enums"]["credit_movement_type_enum"]
+          payment_id: string | null
+          proof_path: string | null
+          reason: string | null
+          refund_method:
+            | Database["public"]["Enums"]["refund_method_enum"]
+            | null
+          subscription_id: string
+          target_subscription_id: string | null
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          idempotency_key?: string | null
+          movement_type: Database["public"]["Enums"]["credit_movement_type_enum"]
+          payment_id?: string | null
+          proof_path?: string | null
+          reason?: string | null
+          refund_method?:
+            | Database["public"]["Enums"]["refund_method_enum"]
+            | null
+          subscription_id: string
+          target_subscription_id?: string | null
+          tenant_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          idempotency_key?: string | null
+          movement_type?: Database["public"]["Enums"]["credit_movement_type_enum"]
+          payment_id?: string | null
+          proof_path?: string | null
+          reason?: string | null
+          refund_method?:
+            | Database["public"]["Enums"]["refund_method_enum"]
+            | null
+          subscription_id?: string
+          target_subscription_id?: string | null
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_credit_mov_payment"
+            columns: ["tenant_id", "payment_id"]
+            isOneToOne: false
+            referencedRelation: "payments"
+            referencedColumns: ["tenant_id", "id"]
+          },
+          {
+            foreignKeyName: "fk_credit_mov_subscription"
+            columns: ["tenant_id", "subscription_id"]
+            isOneToOne: false
+            referencedRelation: "subscriptions"
+            referencedColumns: ["tenant_id", "id"]
+          },
+          {
+            foreignKeyName: "fk_credit_mov_subscription"
+            columns: ["tenant_id", "subscription_id"]
+            isOneToOne: false
+            referencedRelation: "v_price_impact_analysis"
+            referencedColumns: ["tenant_id", "subscription_id"]
+          },
+          {
+            foreignKeyName: "fk_credit_mov_subscription"
+            columns: ["tenant_id", "subscription_id"]
+            isOneToOne: false
+            referencedRelation: "v_subscription_overview"
+            referencedColumns: ["tenant_id", "subscription_id"]
+          },
+          {
+            foreignKeyName: "subscription_credit_movements_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       subscription_items: {
         Row: {
           created_at: string
@@ -2881,6 +2991,17 @@ export type Database = {
         }
         Returns: string
       }
+      rpc_refund_credit_balance: {
+        Args: {
+          p_amount: number
+          p_idempotency_key?: string
+          p_proof_path?: string
+          p_reason?: string
+          p_refund_method?: Database["public"]["Enums"]["refund_method_enum"]
+          p_subscription_id: string
+        }
+        Returns: Json
+      }
       rpc_reject_payment: {
         Args: { p_payment_id: string; p_reason: string }
         Returns: Json
@@ -2946,6 +3067,12 @@ export type Database = {
       }
     }
     Enums: {
+      credit_movement_type_enum:
+        | "credit_in"
+        | "credit_reversed"
+        | "refund_out"
+        | "apply_out"
+        | "adjustment"
       fulfillment_status_enum: "pending" | "procured" | "delivered"
       installment_status_enum: "unpaid" | "partial" | "paid"
       late_fee_type_enum:
@@ -2965,6 +3092,7 @@ export type Database = {
         | "pouch"
         | "kaleng"
         | "pcs"
+      refund_method_enum: "cash" | "transfer" | "qris" | "other"
       reward_entry_type_enum: "credit" | "debit" | "reversal" | "adjustment"
       subscription_status_enum:
         | "active"
@@ -3100,6 +3228,13 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
+      credit_movement_type_enum: [
+        "credit_in",
+        "credit_reversed",
+        "refund_out",
+        "apply_out",
+        "adjustment",
+      ],
       fulfillment_status_enum: ["pending", "procured", "delivered"],
       installment_status_enum: ["unpaid", "partial", "paid"],
       late_fee_type_enum: [
@@ -3121,6 +3256,7 @@ export const Constants = {
         "kaleng",
         "pcs",
       ],
+      refund_method_enum: ["cash", "transfer", "qris", "other"],
       reward_entry_type_enum: ["credit", "debit", "reversal", "adjustment"],
       subscription_status_enum: [
         "active",

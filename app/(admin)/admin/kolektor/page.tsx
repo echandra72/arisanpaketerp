@@ -566,7 +566,7 @@ export default function AdminKolektorPage() {
           </h1>
           <p className="mt-1 text-sm text-slate-500">
             Kelola data koordinator/kolektor, area koordinasi, target binaan, total setoran, dan rekap
-            akumulasi reward 7%
+            akumulasi reward kolektor
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -746,7 +746,7 @@ export default function AdminKolektorPage() {
 
         <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
           <div className="flex items-start justify-between">
-            <p className="text-xs font-semibold text-slate-500">Total Reward 7% Terakumulasi</p>
+            <p className="text-xs font-semibold text-slate-500">Total Reward Kolektor Terakumulasi</p>
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
               <Gift className="h-4 w-4" />
             </span>

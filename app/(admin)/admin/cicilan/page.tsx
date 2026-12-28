@@ -19,6 +19,7 @@ import {
 import { createClient } from '@/lib/supabase/client';
 import {
   fetchAppSettings,
+  fetchFeeWaiversBySubscription,
   fetchInstallmentAgingBySubscription,
   fetchPayments,
   fetchSubscriptionOverviews,
@@ -30,12 +31,14 @@ import { buildWaReminderLink } from '@/lib/wa';
 import { PAYMENT_METHOD_LABELS } from '@/lib/constants';
 import type {
   AppSettings,
+  InstallmentFeeWaiver,
   Payment,
   PaymentMethod,
   VInstallmentAging,
   VSubscriptionOverview,
 } from '@/lib/types';
 import {
+  Badge,
   Button,
   ErrorBanner,
   Modal,
@@ -92,6 +95,7 @@ function AdminCicilanContent() {
   const [detailLoading, setDetailLoading] = React.useState(false);
   const [installments, setInstallments] = React.useState<VInstallmentAging[]>([]);
   const [subPayments, setSubPayments] = React.useState<Payment[]>([]);
+  const [subWaivers, setSubWaivers] = React.useState<InstallmentFeeWaiver[]>([]);
 
   // Modal Input Pembayaran Manual (rpc_submit_payment + opsional auto rpc_verify_payment)
   const [payModalOpen, setPayModalOpen] = React.useState(false);
@@ -152,12 +156,14 @@ function AdminCicilanContent() {
     if (!silent) setDetailLoading(true);
     try {
       const supabase = createClient();
-      const [instList, payList] = await Promise.all([
+      const [instList, payList, waiverList] = await Promise.all([
         fetchInstallmentAgingBySubscription(supabase, subId),
         fetchPayments(supabase, { subscriptionId: subId }),
+        fetchFeeWaiversBySubscription(supabase, subId),
       ]);
       setInstallments(instList);
       setSubPayments(payList);
+      setSubWaivers(waiverList);
     } catch (err) {
       if (!silent) {
         toast.error('Gagal memuat kartu cicilan', err instanceof Error ? err.message : 'Terjadi kesalahan.');
@@ -969,6 +975,75 @@ function AdminCicilanContent() {
                     </button>
                   </div>
                 </div>
+
+                {/* Audit Log Keringanan Denda (ME-3) */}
+                {subWaivers.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-bold text-slate-900">
+                        Audit Log Keringanan Denda
+                      </h3>
+                      <span className="text-[11px] text-slate-500">
+                        {subWaivers.length} catatan (installment_fee_waivers)
+                      </span>
+                    </div>
+                    <div className="rounded-xl border border-slate-200/80 overflow-hidden">
+                      <Table>
+                        <Thead>
+                          <Tr>
+                            <Th>Waktu &amp; Alasan</Th>
+                            <Th align="right">Nominal Dibebaskan</Th>
+                            <Th>Status</Th>
+                          </Tr>
+                        </Thead>
+                        <Tbody>
+                          {subWaivers.map((w) => {
+                            const isReversed = Boolean(w.reversed_at);
+                            return (
+                              <Tr key={w.id} className={isReversed ? 'bg-rose-50/30' : ''}>
+                                <Td>
+                                  <p className="text-xs font-medium text-slate-800">{w.reason}</p>
+                                  <p className="text-[11px] text-slate-500">
+                                    {tanggalJamWIB(w.waived_at)} •{' '}
+                                    <span>{w.payment_id ? 'Saat Verifikasi Setoran' : 'Manual'}</span>
+                                  </p>
+                                  {isReversed && w.reversal_reason && (
+                                    <p className="mt-0.5 text-[11px] text-rose-600">
+                                      {w.reversal_reason}
+                                    </p>
+                                  )}
+                                </Td>
+                                <Td align="right" className="font-mono tabular-nums">
+                                  <span
+                                    className={
+                                      isReversed
+                                        ? 'text-slate-400 line-through font-semibold'
+                                        : 'text-emerald-700 font-semibold'
+                                    }
+                                  >
+                                    {rupiah(w.waived_amount)}
+                                  </span>
+                                </Td>
+                                <Td>
+                                  {isReversed ? (
+                                    <Badge
+                                      tone="danger"
+                                      title={w.reversal_reason ?? 'Dibatalkan oleh reversal setoran'}
+                                    >
+                                      Dibatalkan (Reversal)
+                                    </Badge>
+                                  ) : (
+                                    <Badge tone="success">Aktif</Badge>
+                                  )}
+                                </Td>
+                              </Tr>
+                            );
+                          })}
+                        </Tbody>
+                      </Table>
+                    </div>
+                  </div>
+                )}
               </>
             )}
           </div>

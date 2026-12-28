@@ -21,6 +21,7 @@ import type {
   PurchaseOrder,
   PurchaseOrderItem,
   RewardPayout,
+  SubscriptionCreditMovement,
   SubscriptionItem,
   Supplier,
   Tenant,
@@ -244,7 +245,9 @@ export async function fetchFeeWaiversBySubscription(
 ): Promise<InstallmentFeeWaiver[]> {
   const { data, error } = await supabase
     .from('installment_fee_waivers')
-    .select('*')
+    .select(
+      'id, tenant_id, installment_id, subscription_id, payment_id, waived_amount, reason, waived_by, waived_at, reversed_at, reversed_by, reversal_reason'
+    )
     .eq('subscription_id', subscriptionId)
     .order('waived_at', { ascending: false });
   if (error) throw new Error(`Gagal memuat riwayat keringanan denda: ${error.message}`);
@@ -262,6 +265,20 @@ export async function fetchRescheduleLogsBySubscription(
     .order('created_at', { ascending: false })
     .limit(100);
   if (error) throw new Error(`Gagal memuat audit log ubah jadwal: ${error.message}`);
+  return data ?? [];
+}
+
+export async function fetchCreditMovementsBySubscription(
+  supabase: SupabaseClient<Database>,
+  subscriptionId: string
+): Promise<SubscriptionCreditMovement[]> {
+  const { data, error } = await supabase
+    .from('subscription_credit_movements')
+    .select('*')
+    .eq('subscription_id', subscriptionId)
+    .order('created_at', { ascending: false })
+    .limit(100);
+  if (error) throw new Error(`Gagal memuat riwayat mutasi saldo kredit: ${error.message}`);
   return data ?? [];
 }
 

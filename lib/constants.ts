@@ -1,4 +1,5 @@
 import type {
+  CreditMovementType,
   FulfillmentStatus,
   InstallmentStatus,
   LateFeeType,
@@ -7,6 +8,7 @@ import type {
   PayoutStatus,
   ProductCategory,
   ProductUnit,
+  RefundMethod,
   RewardEntryType,
   SubscriptionStatus,
   TenantStatus,
@@ -96,6 +98,21 @@ export const REWARD_ENTRY_TYPE_LABELS: Record<RewardEntryType, string> = {
   debit: 'Pencairan',
   reversal: 'Pembalikan (Reversal)',
   adjustment: 'Penyesuaian',
+};
+
+export const REFUND_METHOD_LABELS: Record<RefundMethod, string> = {
+  cash: 'Tunai',
+  transfer: 'Transfer Bank',
+  qris: 'QRIS',
+  other: 'Lainnya',
+};
+
+export const CREDIT_MOVEMENT_TYPE_LABELS: Record<CreditMovementType, string> = {
+  credit_in: 'Kelebihan Bayar Masuk',
+  credit_reversed: 'Reversal Kelebihan Bayar',
+  refund_out: 'Refund ke Konsumen',
+  apply_out: 'Dipakai ke Kontrak',
+  adjustment: 'Penyesuaian / Pembatalan',
 };
 
 export const AGING_BUCKETS_ORDER = [

@@ -84,7 +84,7 @@ export default function KolektorKontrakDetailPage() {
   }, [load]);
 
   useSupabaseRealtime(
-    ['subscriptions', 'installments', 'installment_fee_waivers', 'payments'],
+    ['subscriptions', 'installments', 'installment_fee_waivers', 'subscription_credit_movements', 'payments'],
     () => {
       void load(true);
     }

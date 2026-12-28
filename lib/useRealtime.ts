@@ -10,6 +10,7 @@ export type RealtimeTable =
   | 'installments'
   | 'installment_fee_waivers'
   | 'installment_reschedule_logs'
+  | 'subscription_credit_movements'
   | 'subscriptions'
   | 'consumers'
   | 'collectors'
